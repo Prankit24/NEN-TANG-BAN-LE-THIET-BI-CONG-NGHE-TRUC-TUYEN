@@ -56,10 +56,11 @@
 
     @if (Model.HoaDon != null && (Model.HoaDon.MaNguoiLap.HasValue || Model.HoaDon.ChiTietHoaDons.Any()))
     {
-        <a asp-area="Staff" asp-controller="Invoice" asp-action="Details" asp-route-id="@Model.HoaDon.MaHoaDon" class="btn btn-outline-primary">
+        var currentArea = ViewContext.RouteData.Values["area"]?.ToString() ?? "Staff";
+        <a asp-area="@currentArea" asp-controller="Invoice" asp-action="Details" asp-route-id="@Model.HoaDon.MaHoaDon" class="btn btn-outline-primary">
             <i class="bi bi-file-earmark-text me-1"></i> Xem hóa đơn #HD-@Model.HoaDon.MaHoaDon
         </a>
-        <a asp-area="Staff" asp-controller="Invoice" asp-action="Print" asp-route-id="@Model.HoaDon.MaHoaDon" target="_blank" class="btn btn-outline-secondary">
+        <a asp-area="@currentArea" asp-controller="Invoice" asp-action="Print" asp-route-id="@Model.HoaDon.MaHoaDon" target="_blank" class="btn btn-outline-secondary">
             <i class="bi bi-printer me-1"></i> In hóa đơn
         </a>
     }
