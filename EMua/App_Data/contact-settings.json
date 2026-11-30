@@ -1,0 +1,14 @@
+﻿{
+  "IsEnabled": true,
+  "Hotline": "1800 2005",
+  "ShowHotline": true,
+  "ZaloUrl": "https://zalo.me/18002005",
+  "ShowZalo": true,
+  "MessengerUrl": "https://m.me/emuatechstore",
+  "ShowMessenger": true,
+  "ChannelOrder": [
+    "hotline",
+    "zalo",
+    "messenger"
+  ]
+}

@@ -20,50 +20,32 @@
     z-index: 9999;
     display: flex;
     flex-direction: column;
-    align-items: flex-end;
+    align-items: center;
     gap: 12px;
     user-select: none;
     -webkit-user-select: none;
 }
 
-/* Ẩn hoàn toàn nút tròn và nhãn "EMUA Xin chào" khi khung chat đang mở */
-.emua-ai-wrapper.modern-ai:has(.ai-chat-panel.open) .emua-ai-button,
-.emua-ai-wrapper.modern-ai.chat-open .emua-ai-button {
-    display: none !important;
-}
-
-
-
-
 .emua-ai-button {
     position: relative;
-    width: 70px;
-    height: 70px;
+    width: 48px;
+    height: 48px;
     padding: 0;
-    border: 1px solid rgba(255,255,255,.15);
+    border: 1px solid rgba(255, 255, 255, 0.25);
     border-radius: 50%;
-    background: rgba(255,255,255,.08);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    cursor: grab;
-    touch-action: none;
+    background: var(--ai-primary, #4c509d);
+    cursor: pointer;
     user-select: none;
     -webkit-user-select: none;
     overflow: visible;
-    box-shadow: 0 10px 30px rgba(0,0,0,.20), 0 0 20px rgba(121,40,202,.45);
-    transition: transform .25s ease, box-shadow .25s ease;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
+    transition: box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
-
-    .emua-ai-button.dragging {
-        cursor: grabbing;
-        transition: none;
-    }
-
-
-    .emua-ai-button:not(.dragging):hover {
-        transform: translateY(-4px);
-        box-shadow: 0 13px 35px rgba(0,0,0,.24), 0 0 25px rgba(121,40,202,.55);
+    .emua-ai-button:hover,
+    .emua-ai-button:focus-visible {
+        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.24);
+        outline: none;
     }
 
 
@@ -760,4 +742,87 @@
 .ai-action-contact:hover {
     background: #f1f5f9;
     color: #1e293b;
+}
+
+
+/* =========================================================
+   FLOATING QUICK CONTACT BUTTONS (FIXED VERTICAL STACK)
+   ========================================================= */
+.quick-contact-item {
+    position: relative;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16);
+    text-decoration: none;
+    cursor: pointer;
+    transition: box-shadow 0.2s ease, opacity 0.2s ease;
+}
+
+.quick-contact-item:hover,
+.quick-contact-item:focus-visible {
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.24);
+    outline: none;
+}
+
+.quick-contact-hotline {
+    background: #16a34a;
+    color: #ffffff;
+}
+
+.quick-contact-zalo {
+    background: #0068ff;
+    color: #ffffff;
+}
+
+.quick-contact-messenger {
+    background: #0084ff;
+    color: #ffffff;
+}
+
+.quick-contact-tooltip {
+    position: absolute;
+    right: 58px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: #1e293b;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 10px;
+    border-radius: 6px;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+}
+
+.quick-contact-item:hover .quick-contact-tooltip,
+.quick-contact-item:focus-visible .quick-contact-tooltip,
+.emua-ai-button:hover .quick-contact-tooltip,
+.emua-ai-button:focus-visible .quick-contact-tooltip {
+    opacity: 1;
+}
+
+@media (max-width: 768px) {
+    .emua-ai-wrapper.modern-ai {
+        right: 12px;
+        bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+        gap: 8px;
+    }
+
+    .quick-contact-item,
+    .emua-ai-button {
+        width: 42px;
+        height: 42px;
+    }
+
+    .quick-contact-tooltip {
+        display: none;
+    }
 }

@@ -55,7 +55,59 @@ public class OrderController : Controller
                 }).ToList()
             }).ToListAsync();
 
-        foreach (var item in orders) item.Status = OrderRules.Normalize(item.Status);
+        var orderIds = orders.Select(o => o.OrderId).ToList();
+        if (orderIds.Count > 0)
+        {
+            var logsByOrder = (await _db.LichSuVanChuyens
+                .AsNoTracking()
+                .Where(l => orderIds.Contains(l.MaDonHang))
+                .ToListAsync())
+                .GroupBy(l => l.MaDonHang)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            var paymentsByOrder = (await _db.ThanhToans
+                .AsNoTracking()
+                .Where(p => orderIds.Contains(p.MaDonHang))
+                .ToListAsync())
+                .GroupBy(p => p.MaDonHang)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            var reviewedProductsByOrder = (await _db.DanhGiaSanPhams
+                .AsNoTracking()
+                .Where(r => r.MaDonHang.HasValue && orderIds.Contains(r.MaDonHang.Value) && r.MaNguoiDung == userId && r.MaSanPham.HasValue)
+                .Select(r => new { OrderId = r.MaDonHang!.Value, ProductId = r.MaSanPham!.Value })
+                .ToListAsync())
+                .GroupBy(r => r.OrderId)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.ProductId).ToHashSet());
+
+            foreach (var item in orders)
+            {
+                item.Status = OrderRules.Normalize(item.Status);
+                var dummyOrder = new DonHang
+                {
+                    MaDonHang = item.OrderId,
+                    NgayDat = item.OrderedAt,
+                    TrangThaiDonHang = item.Status
+                };
+                logsByOrder.TryGetValue(item.OrderId, out var oLogs);
+                paymentsByOrder.TryGetValue(item.OrderId, out var oPayments);
+                reviewedProductsByOrder.TryGetValue(item.OrderId, out var oReviewed);
+
+                var itemProductIds = item.Items.Select(i => i.ProductId).Distinct().ToList();
+                bool allReviewed = itemProductIds.Count > 0 && oReviewed != null && itemProductIds.All(pid => oReviewed.Contains(pid));
+
+                var eval = ReviewRules.Evaluate(dummyOrder, oLogs, oPayments, allReviewed);
+                item.ReviewState = eval.State;
+                item.ReviewStatusLabel = eval.StatusLabel;
+                item.ReviewRemainingText = eval.RemainingText;
+                item.ReviewDeadline = eval.ReviewDeadline;
+            }
+        }
+        else
+        {
+            foreach (var item in orders) item.Status = OrderRules.Normalize(item.Status);
+        }
+
         return View(orders);
     }
 
@@ -73,12 +125,46 @@ public class OrderController : Controller
 
         var payment = order.ThanhToans.OrderByDescending(x => x.NgayTao).FirstOrDefault();
 
-        var reviewedProductIds = await _db.DanhGiaSanPhams
+        var userId = CurrentUserId();
+        var orderReviews = await _db.DanhGiaSanPhams
             .AsNoTracking()
-            .Where(r => r.MaDonHang == id && r.MaSanPham.HasValue)
+            .Where(r => r.MaDonHang == id && r.MaNguoiDung == userId && r.MaSanPham.HasValue)
+            .ToListAsync();
+
+        var reviewedProductIds = orderReviews
             .Select(r => r.MaSanPham!.Value)
             .Distinct()
-            .ToListAsync();
+            .ToList();
+
+        var distinctProductIds = order.ChiTietDonHangs
+            .Select(ct => ct.MaBienTheNavigation.MaSanPham)
+            .Distinct()
+            .ToList();
+
+        var allProductsReviewed = distinctProductIds.Count > 0 && distinctProductIds.All(pid => reviewedProductIds.Contains(pid));
+        var orderEligibility = ReviewRules.Evaluate(order, order.LichSuVanChuyens, order.ThanhToans, allProductsReviewed);
+
+        var itemReviews = new Dictionary<int, ItemReviewInfoViewModel>();
+        foreach (var pid in distinctProductIds)
+        {
+            var rev = orderReviews.FirstOrDefault(r => r.MaSanPham == pid);
+            var itemEval = ReviewRules.Evaluate(order, order.LichSuVanChuyens, order.ThanhToans, rev != null);
+            itemReviews[pid] = new ItemReviewInfoViewModel
+            {
+                ProductId = pid,
+                State = itemEval.State,
+                CanCreate = itemEval.CanCreate,
+                CanEdit = itemEval.CanEdit,
+                StatusLabel = itemEval.StatusLabel,
+                ReasonMessage = itemEval.ReasonMessage,
+                RemainingText = itemEval.RemainingText,
+                ReviewDeadline = itemEval.ReviewDeadline,
+                ReviewId = rev?.MaDanhGia,
+                Rating = rev?.SoLuongSao,
+                Comment = rev?.BinhLuan,
+                ReviewedAt = rev?.NgayDanhGia
+            };
+        }
 
         return View("~/Views/Order/Details.cshtml", new OrderDetailsViewModel
         {
@@ -120,7 +206,9 @@ public class OrderController : Controller
             }).ToList(),
 
             ReviewedProductIds = reviewedProductIds,
-            IsOrderReviewed = reviewedProductIds.Any()
+            IsOrderReviewed = allProductsReviewed,
+            OrderReviewEligibility = orderEligibility,
+            ItemReviews = itemReviews
         });
     }
 

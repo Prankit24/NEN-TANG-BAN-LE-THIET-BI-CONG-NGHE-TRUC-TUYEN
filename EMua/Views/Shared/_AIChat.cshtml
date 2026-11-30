@@ -1,10 +1,76 @@
+@inject EMua.Services.ContactSettingsService ContactSettingsService
+@{
+    var contact = ContactSettingsService.Get();
+    var hasHotline = contact.ShowHotline && !string.IsNullOrWhiteSpace(contact.Hotline);
+    var hasZalo = contact.ShowZalo && !string.IsNullOrWhiteSpace(contact.ZaloUrl);
+    var hasMessenger = contact.ShowMessenger && !string.IsNullOrWhiteSpace(contact.MessengerUrl);
+    var showQuickContact = contact.IsEnabled && (hasHotline || hasZalo || hasMessenger);
+    var hotlineTel = new string((contact.Hotline ?? "").Where(char.IsDigit).ToArray());
+}
 <div class="emua-ai-wrapper modern-ai"
      id="draggableAiWrapper">
 
-    
+    @if (showQuickContact)
+    {
+        @* Render theo thứ tự ChannelOrder được cấu hình trong Admin > Hệ thống *@
+        @foreach (var channelKey in contact.ChannelOrder)
+        {
+            switch (channelKey)
+            {
+                case "hotline":
+                    if (hasHotline)
+                    {
+                        <a href="tel:@hotlineTel"
+                           class="quick-contact-item quick-contact-hotline"
+                           title="Gọi Hotline @contact.Hotline"
+                           aria-label="Gọi Hotline @contact.Hotline">
+                            <span class="quick-contact-tooltip">Hotline: @contact.Hotline</span>
+                            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                                <path d="M6.62 10.79a15.053 15.053 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 011 1V20a1 1 0 01-1 1C10.61 21 3 13.39 3 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.46.57 3.58a1 1 0 01-.25 1.01l-2.2 2.2z"/>
+                            </svg>
+                        </a>
+                    }
+                    break;
+                case "zalo":
+                    if (hasZalo)
+                    {
+                        <a href="@contact.ZaloUrl"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           class="quick-contact-item quick-contact-zalo"
+                           title="Chat Zalo EMUA"
+                           aria-label="Chat Zalo EMUA">
+                            <span class="quick-contact-tooltip">Zalo</span>
+                            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                                <path d="M12 2C6.48 2 2 6.03 2 11c0 2.84 1.47 5.37 3.78 7.03L4.9 22l4.18-1.92c.93.26 1.91.4 2.92.4 5.52 0 10-4.03 10-9S17.52 2 12 2zm-3.6 11.4H5.7v-1.2l2.15-2.7H5.8V8.3h3.65v1.18l-2.16 2.72h2.21v1.2zm4.1 0h-1.3v-.55c-.35.42-.85.65-1.45.65-1.15 0-2-.88-2-2.05s.85-2.05 2-2.05c.6 0 1.1.23 1.45.65V9.5h1.3v3.9zm-2.5-.9c.55 0 .95-.42.95-1s-.4-1-.95-1-.95.42-.95 1 .4 1 .95 1zm4.5.9h-1.3V7.6h1.3v5.8zm3.7 0c-1.18 0-2.05-.86-2.05-2.05s.87-2.05 2.05-2.05 2.05.86 2.05 2.05-.87 2.05-2.05 2.05zm0-1.1c.48 0 .82-.38.82-.95s-.34-.95-.82-.95-.82.38-.82.95.34.95.82.95z"/>
+                            </svg>
+                        </a>
+                    }
+                    break;
+                case "messenger":
+                    if (hasMessenger)
+                    {
+                        <a href="@contact.MessengerUrl"
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           class="quick-contact-item quick-contact-messenger"
+                           title="Chat Facebook Messenger"
+                           aria-label="Chat Facebook Messenger">
+                            <span class="quick-contact-tooltip">Messenger</span>
+                            <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true">
+                                <path d="M12 2C6.477 2 2 6.145 2 11.259c0 2.913 1.454 5.512 3.726 7.21V22l3.405-1.869c.909.252 1.871.388 2.869.388 5.523 0 10-4.145 10-9.259C22 6.145 17.523 2 12 2zm1.002 12.463l-2.548-2.718-4.971 2.718 5.468-5.805 2.611 2.718 4.908-2.718-5.468 5.805z"/>
+                            </svg>
+                        </a>
+                    }
+                    break;
+            }
+        }
+    }
+
     <button type="button"
             class="emua-ai-button"
             id="aiToggleButton"
+            title="Trợ lý AI EMUA"
             aria-label="Mở trợ lý EMUA">
 
         <img src="~/images/AI/CarrtoonAI.webp"
@@ -12,11 +78,7 @@
              class="ai-avatar"
              draggable="false" />
 
-        <span class="glow-layer"></span>
-
-        <span class="ai-badge">
-            <span class="text">EMUA Xin chào</span>
-        </span>
+        <span class="quick-contact-tooltip">Trợ lý AI EMUA</span>
 
     </button>
 

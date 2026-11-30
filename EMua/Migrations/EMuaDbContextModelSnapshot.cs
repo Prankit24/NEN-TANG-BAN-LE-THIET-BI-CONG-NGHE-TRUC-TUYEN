@@ -430,8 +430,8 @@ namespace EMua.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("MaDanhGia"));
 
                     b.Property<string>("BinhLuan")
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
                         .HasColumnName("binhluan");
 
                     b.Property<string>("GhiChuKiemDuyet")
@@ -443,6 +443,10 @@ namespace EMua.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
                         .HasColumnName("lydoan");
+
+                    b.Property<int?>("MaChiTietDonHang")
+                        .HasColumnType("integer")
+                        .HasColumnName("machitietdonhang");
 
                     b.Property<int?>("MaDonHang")
                         .HasColumnType("integer")
@@ -459,6 +463,10 @@ namespace EMua.Migrations
                     b.Property<int?>("MaSanPham")
                         .HasColumnType("integer")
                         .HasColumnName("masanpham");
+
+                    b.Property<DateTime?>("NgayChinhSua")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("ngaychinhsua");
 
                     b.Property<DateTime?>("NgayDanhGia")
                         .ValueGeneratedOnAdd()
@@ -490,11 +498,13 @@ namespace EMua.Migrations
 
                     b.HasIndex("MaDonHang");
 
+                    b.HasIndex("MaNguoiDung");
+
                     b.HasIndex("MaSanPham");
 
-                    b.HasIndex(new[] { "MaNguoiDung", "MaSanPham" }, "UQ_DanhGia_User_Product")
+                    b.HasIndex(new[] { "MaChiTietDonHang" }, "UQ_DanhGia_OrderDetail")
                         .IsUnique()
-                        .HasFilter("manguoidung IS NOT NULL AND masanpham IS NOT NULL");
+                        .HasFilter("machitietdonhang IS NOT NULL");
 
                     b.ToTable("danhgiasanpham", "public");
                 });
@@ -583,8 +593,12 @@ namespace EMua.Migrations
                         .HasColumnName("ngaydat");
 
                     b.Property<DateTime?>("NgayDuKienGiao")
-                        .HasColumnType("timestamp with time zone")
+                        .HasColumnType("timestamp without time zone")
                         .HasColumnName("ngaydukiengiao");
+
+                    b.Property<DateTime?>("NgayHoanThanh")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("ngayhoanthanh");
 
                     b.Property<decimal?>("PhiVanChuyenDaChot")
                         .HasColumnType("decimal(18, 2)")
@@ -640,6 +654,52 @@ namespace EMua.Migrations
                         .HasFilter("yeucaudathang IS NOT NULL");
 
                     b.ToTable("donhang", "public");
+                });
+
+            modelBuilder.Entity("EMua.Models.Database.HinhAnhDanhGia", b =>
+                {
+                    b.Property<int>("MaHinhAnh")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("mahinhanh");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("MaHinhAnh"));
+
+                    b.Property<string>("DuongDanAnh")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("duongdananh");
+
+                    b.Property<int>("MaDanhGia")
+                        .HasColumnType("integer")
+                        .HasColumnName("madanhgia");
+
+                    b.Property<DateTime>("NgayTao")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("ngaytao")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("StorageKey")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("storagekey");
+
+                    b.Property<int>("ThuTu")
+                        .HasColumnType("integer")
+                        .HasColumnName("thutu");
+
+                    b.Property<string>("ThumbnailUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("thumbnailurl");
+
+                    b.HasKey("MaHinhAnh");
+
+                    b.HasIndex(new[] { "MaDanhGia" }, "IX_HinhAnhDanhGia_MaDanhGia");
+
+                    b.ToTable("hinhanhdanhgia", "public");
                 });
 
             modelBuilder.Entity("EMua.Models.Database.HoaDon", b =>
@@ -1511,7 +1571,7 @@ namespace EMua.Migrations
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
                     b.Property<DateTime>("CreatedAtUtc")
-                        .HasColumnType("timestamp with time zone")
+                        .HasColumnType("timestamp without time zone")
                         .HasColumnName("CreatedAtUtc");
 
                     b.Property<string>("Email")
@@ -1521,7 +1581,7 @@ namespace EMua.Migrations
                         .HasColumnName("Email");
 
                     b.Property<DateTime>("ExpiresAtUtc")
-                        .HasColumnType("timestamp with time zone")
+                        .HasColumnType("timestamp without time zone")
                         .HasColumnName("ExpiresAtUtc");
 
                     b.Property<string>("TokenHash")
@@ -1535,7 +1595,7 @@ namespace EMua.Migrations
                         .HasColumnName("UserId");
 
                     b.Property<DateTime?>("VerifiedAtUtc")
-                        .HasColumnType("timestamp with time zone")
+                        .HasColumnType("timestamp without time zone")
                         .HasColumnName("VerifiedAtUtc");
 
                     b.HasKey("Id");
@@ -1659,6 +1719,12 @@ namespace EMua.Migrations
 
             modelBuilder.Entity("EMua.Models.Database.DanhGiaSanPham", b =>
                 {
+                    b.HasOne("EMua.Models.Database.ChiTietDonHang", "MaChiTietDonHangNavigation")
+                        .WithMany("DanhGiaSanPhams")
+                        .HasForeignKey("MaChiTietDonHang")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("FK_DanhGia_ChiTietDonHang");
+
                     b.HasOne("EMua.Models.Database.DonHang", "MaDonHangNavigation")
                         .WithMany("DanhGiaSanPhams")
                         .HasForeignKey("MaDonHang")
@@ -1673,6 +1739,8 @@ namespace EMua.Migrations
                         .WithMany("DanhGiaSanPhams")
                         .HasForeignKey("MaSanPham")
                         .HasConstraintName("FK_DG_SanPham");
+
+                    b.Navigation("MaChiTietDonHangNavigation");
 
                     b.Navigation("MaDonHangNavigation");
 
@@ -1696,6 +1764,18 @@ namespace EMua.Migrations
                     b.Navigation("MaKhuyenMaiNavigation");
 
                     b.Navigation("MaNguoiDungNavigation");
+                });
+
+            modelBuilder.Entity("EMua.Models.Database.HinhAnhDanhGia", b =>
+                {
+                    b.HasOne("EMua.Models.Database.DanhGiaSanPham", "MaDanhGiaNavigation")
+                        .WithMany("HinhAnhDanhGias")
+                        .HasForeignKey("MaDanhGia")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_HinhAnhDanhGia_DanhGia");
+
+                    b.Navigation("MaDanhGiaNavigation");
                 });
 
             modelBuilder.Entity("EMua.Models.Database.HoaDon", b =>
@@ -1876,6 +1956,11 @@ namespace EMua.Migrations
                     b.Navigation("ChiTietGioHangs");
                 });
 
+            modelBuilder.Entity("EMua.Models.Database.ChiTietDonHang", b =>
+                {
+                    b.Navigation("DanhGiaSanPhams");
+                });
+
             modelBuilder.Entity("EMua.Models.Database.CuocHoiThoaiAi", b =>
                 {
                     b.Navigation("TinNhanAis");
@@ -1883,6 +1968,8 @@ namespace EMua.Migrations
 
             modelBuilder.Entity("EMua.Models.Database.DanhGiaSanPham", b =>
                 {
+                    b.Navigation("HinhAnhDanhGias");
+
                     b.Navigation("LichSuKiemDuyets");
                 });
 

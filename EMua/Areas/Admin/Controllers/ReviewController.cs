@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Threading.Tasks;
 using EMua.Data;
 using EMua.Models.Database;
+using EMua.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +29,7 @@ public class ReviewController : Controller
     [HttpGet]
     public async Task<IActionResult> Index(
         string? searchString, 
+        int? productId,
         int? rating, 
         string? status, 
         DateTime? fromDate, 
@@ -42,6 +44,7 @@ public class ReviewController : Controller
             .Include(r => r.MaSanPhamNavigation)
             .Include(r => r.MaDonHangNavigation)
             .Include(r => r.LichSuKiemDuyets)
+            .Include(r => r.HinhAnhDanhGias)
             .AsQueryable();
 
         // 1.1 Tìm kiếm theo nội dung bình luận, tên khách hàng hoặc tên sản phẩm
@@ -54,13 +57,19 @@ public class ReviewController : Controller
                 (r.MaSanPhamNavigation != null && r.MaSanPhamNavigation.TenSanPham != null && EF.Functions.ILike(r.MaSanPhamNavigation.TenSanPham, pattern)));
         }
 
+        // 1.1b Lọc theo sản phẩm cụ thể
+        if (productId.HasValue && productId.Value > 0)
+        {
+            query = query.Where(r => r.MaSanPham == productId.Value);
+        }
+
         // 1.2 Lọc theo số sao (1 đến 5)
         if (rating.HasValue && rating.Value is >= 1 and <= 5)
         {
             query = query.Where(r => r.SoLuongSao == rating.Value);
         }
 
-        // 1.3 Lọc theo trạng thái kiểm duyệt (visible / hidden / all)
+        // 1.3 Lọc theo trạng thái kiểm duyệt (visible / hidden / has-images / all)
         if (!string.IsNullOrWhiteSpace(status))
         {
             if (status.Equals("visible", StringComparison.OrdinalIgnoreCase))
@@ -70,6 +79,10 @@ public class ReviewController : Controller
             else if (status.Equals("hidden", StringComparison.OrdinalIgnoreCase))
             {
                 query = query.Where(r => r.TrangThai == false);
+            }
+            else if (status.Equals("has-images", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(r => r.HinhAnhDanhGias.Any());
             }
         }
 
@@ -98,10 +111,19 @@ public class ReviewController : Controller
         ViewBag.TotalReviews = await _db.DanhGiaSanPhams.CountAsync();
         ViewBag.VisibleCount = await _db.DanhGiaSanPhams.CountAsync(r => r.TrangThai == true);
         ViewBag.HiddenCount = await _db.DanhGiaSanPhams.CountAsync(r => r.TrangThai == false);
+        ViewBag.HasImagesCount = await _db.DanhGiaSanPhams.CountAsync(r => r.HinhAnhDanhGias.Any());
         ViewBag.AvgRating = await _db.DanhGiaSanPhams.Where(r => r.TrangThai == true).AverageAsync(r => (double?)r.SoLuongSao) ?? 5.0;
         ViewBag.FiveStarCount = await _db.DanhGiaSanPhams.CountAsync(r => r.SoLuongSao == 5);
         
         ViewBag.SearchString = searchString;
+        ViewBag.SelectedProductId = productId;
+        ViewBag.ProductOptions = await _db.DanhGiaSanPhams
+            .AsNoTracking()
+            .Where(r => r.MaSanPham.HasValue && r.MaSanPhamNavigation != null)
+            .Select(r => new { Id = r.MaSanPham!.Value, Name = r.MaSanPhamNavigation!.TenSanPham ?? "Sản phẩm" })
+            .Distinct()
+            .OrderBy(p => p.Name)
+            .ToListAsync();
         ViewBag.SelectedRating = rating;
         ViewBag.SelectedStatus = status ?? "all";
         ViewBag.FromDate = fromDate?.ToString("yyyy-MM-dd");
@@ -149,7 +171,7 @@ public class ReviewController : Controller
         int.TryParse(adminIdStr, out var adminId);
         var adminName = User.Identity?.Name ?? "Quản trị viên";
 
-        var now = DateTime.Now;
+        var now = OrderRules.VietnamNow();
 
         review.TrangThai = false; // Ẩn đánh giá
         review.LyDoAn = lyDoViPham;
@@ -201,7 +223,7 @@ public class ReviewController : Controller
         int.TryParse(adminIdStr, out var adminId);
         var adminName = User.Identity?.Name ?? "Quản trị viên";
 
-        var now = DateTime.Now;
+        var now = OrderRules.VietnamNow();
 
         review.TrangThai = true; // Hiển thị trở lại
         review.LyDoAn = null;

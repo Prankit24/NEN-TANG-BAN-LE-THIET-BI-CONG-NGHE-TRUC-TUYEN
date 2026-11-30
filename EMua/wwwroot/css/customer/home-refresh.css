@@ -2159,3 +2159,142 @@ body.emua-home-page .main-content {
         transform: none !important;
     }
 }
+
+
+/* ==========================================================================
+   FEATURED PRODUCTS — TABBED GRID FIX & SKELETON LOADING
+   Thêm vào cuối home-refresh.css
+   ========================================================================== */
+
+/* ── Wrapper ngăn layout collapse khi grid bị ẩn ── */
+.ep-tabbed-wrapper {
+    min-height: 440px; /* xấp xỉ 2 hàng card × chiều cao card */
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+}
+
+/* ── Skeleton grid giữ đúng layout của grid thật ── */
+.ep-skeleton-grid {
+    pointer-events: none;
+}
+
+/* Skeleton card: giữ cùng chiều cao với card thật */
+.ep-skeleton-card {
+    background: var(--ep-surface);
+    border: 1px solid var(--ep-border);
+    border-radius: var(--ep-radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 360px;
+}
+
+/* Vùng ảnh skeleton */
+.ep-skeleton-img {
+    height: 220px;
+    background: linear-gradient(90deg, #f0f0ef 25%, #e8e8e6 50%, #f0f0ef 75%);
+    background-size: 200% 100%;
+    animation: ep-shimmer 1.4s infinite;
+    flex-shrink: 0;
+}
+
+/* Dòng text skeleton */
+.ep-skeleton-line {
+    border-radius: 6px;
+    background: linear-gradient(90deg, #f0f0ef 25%, #e8e8e6 50%, #f0f0ef 75%);
+    background-size: 200% 100%;
+    animation: ep-shimmer 1.4s infinite;
+    margin-bottom: 10px;
+}
+.ep-skeleton-name  { height: 16px; width: 85%; margin-top: 4px; }
+.ep-skeleton-short { height: 12px; width: 55%; }
+.ep-skeleton-price { height: 20px; width: 50%; margin-top: 4px; }
+.ep-skeleton-actions { margin-top: auto; }
+.ep-skeleton-btn   { height: 32px; width: 100%; border-radius: 8px; }
+
+@keyframes ep-shimmer {
+    0%   { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+/* ── Trạng thái rỗng (empty) và lỗi (error) ── */
+.ep-tabbed-empty,
+.ep-tabbed-error {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 320px;
+    text-align: center;
+    padding: 40px 20px;
+    gap: 10px;
+}
+
+.ep-tabbed-empty-icon {
+    font-size: 44px;
+    color: var(--ep-muted);
+    margin-bottom: 8px;
+    display: block;
+}
+
+.ep-tabbed-empty-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ep-text-secondary);
+    margin: 0;
+}
+
+.ep-tabbed-empty-desc {
+    font-size: 13.5px;
+    color: var(--ep-muted);
+    margin: 0;
+}
+
+.ep-tabbed-empty-reset {
+    margin-top: 6px;
+    padding: 8px 20px;
+    border-radius: var(--ep-radius-pill);
+    border: 1px solid var(--ep-border);
+    background: var(--ep-surface);
+    color: var(--ep-text);
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.ep-tabbed-empty-reset:hover {
+    background: var(--ep-blue-light);
+    border-color: var(--ep-blue);
+    color: var(--ep-blue);
+    transform: translateY(-1px);
+}
+
+/* ── Responsive: giảm min-height trên mobile ── */
+@media (max-width: 768px) {
+    .ep-tabbed-wrapper {
+        min-height: 300px;
+    }
+    .ep-skeleton-card {
+        min-height: 280px;
+    }
+    .ep-skeleton-img {
+        height: 160px;
+    }
+}
+
+@media (max-width: 576px) {
+    .ep-tabbed-wrapper {
+        min-height: 240px;
+    }
+}
+
+/* ── prefers-reduced-motion: tắt shimmer ── */
+@media (prefers-reduced-motion: reduce) {
+    .ep-skeleton-img,
+    .ep-skeleton-line {
+        animation: none;
+        background: #efefed;
+    }
+}

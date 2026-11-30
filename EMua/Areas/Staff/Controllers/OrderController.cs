@@ -354,6 +354,164 @@ public class OrderController : StaffControllerBase
         return Json(new { success = true });
     }
 
+    // =========================================================
+    // XUẤT DANH SÁCH ĐƠN HÀNG RA EXCEL (.XLSX)
+    // =========================================================
+    [HttpGet]
+    public async Task<IActionResult> ExportExcel(string? q, string? status, string? timeRange = "all", int maxRows = 2000)
+    {
+        maxRows = Math.Clamp(maxRows, 1, 5000);
+        var orders = _db.DonHangs.AsNoTracking()
+            .Include(x => x.ThanhToans)
+            .Include(x => x.MaNguoiDungNavigation)
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var search = q.Trim();
+            var searchUpper = search.ToUpperInvariant();
+
+            int? exactOrderId = null;
+            if (searchUpper.StartsWith("#DH-") || searchUpper.StartsWith("DH-"))
+            {
+                var numPart = searchUpper.Replace("#DH-", "").Replace("DH-", "").Trim();
+                if (int.TryParse(numPart, out var parsed)) exactOrderId = parsed;
+            }
+            else if (int.TryParse(search, out var parsedNum))
+            {
+                exactOrderId = parsedNum;
+            }
+
+            var pattern = $"%{search}%";
+            orders = orders.Where(x =>
+                (exactOrderId.HasValue && x.MaDonHang == exactOrderId.Value)
+                || (x.HoTenNhanHang != null && EF.Functions.ILike(x.HoTenNhanHang, pattern))
+                || (x.SoDienThoaiNhanHang != null && EF.Functions.ILike(x.SoDienThoaiNhanHang, pattern))
+                || (x.MaNguoiDungNavigation != null && x.MaNguoiDungNavigation.TenNguoiDung != null && EF.Functions.ILike(x.MaNguoiDungNavigation.TenNguoiDung, pattern))
+                || (x.MaNguoiDungNavigation != null && x.MaNguoiDungNavigation.Email != null && EF.Functions.ILike(x.MaNguoiDungNavigation.Email, pattern)));
+        }
+
+        timeRange = string.IsNullOrWhiteSpace(timeRange) ? "all" : timeRange.Trim().ToLowerInvariant();
+        var now = OrderRules.VietnamNow();
+        switch (timeRange)
+        {
+            case "today":
+                var todayStart = now.Date;
+                var todayEnd = todayStart.AddDays(1);
+                orders = orders.Where(x => x.NgayDat >= todayStart && x.NgayDat < todayEnd);
+                break;
+            case "7days":
+                var sevenDaysAgo = now.Date.AddDays(-7);
+                orders = orders.Where(x => x.NgayDat >= sevenDaysAgo);
+                break;
+            case "30days":
+                var thirtyDaysAgo = now.Date.AddDays(-30);
+                orders = orders.Where(x => x.NgayDat >= thirtyDaysAgo);
+                break;
+        }
+
+        if (!string.IsNullOrWhiteSpace(status) && status != "all")
+        {
+            var norm = OrderRules.Normalize(status);
+            if (norm == OrderRules.Pending)
+                orders = orders.Where(x => x.TrangThaiDonHang == null || OrderRules.PendingAliases.Contains(x.TrangThaiDonHang));
+            else if (norm == OrderRules.Processing)
+                orders = orders.Where(x => x.TrangThaiDonHang != null && OrderRules.ProcessingAliases.Contains(x.TrangThaiDonHang));
+            else if (norm == OrderRules.Shipping)
+                orders = orders.Where(x => x.TrangThaiDonHang != null && OrderRules.ShippingAliases.Contains(x.TrangThaiDonHang));
+            else if (norm == OrderRules.DeliveryFailed)
+                orders = orders.Where(x => x.TrangThaiDonHang != null && OrderRules.DeliveryFailedAliases.Contains(x.TrangThaiDonHang));
+            else if (norm == OrderRules.Completed)
+                orders = orders.Where(x => x.TrangThaiDonHang != null && OrderRules.CompletedAliases.Contains(x.TrangThaiDonHang));
+            else if (norm == OrderRules.Cancelled)
+                orders = orders.Where(x => x.TrangThaiDonHang != null && OrderRules.CancelledAliases.Contains(x.TrangThaiDonHang));
+            else
+                orders = orders.Where(x => x.TrangThaiDonHang == status);
+        }
+
+        var totalMatch = await orders.CountAsync();
+        var list = await orders
+            .OrderByDescending(x => x.NgayDat)
+            .Take(maxRows)
+            .Select(o => new
+            {
+                o.MaDonHang,
+                o.NgayDat,
+                KhachHang = o.HoTenNhanHang ?? (o.MaNguoiDungNavigation != null ? o.MaNguoiDungNavigation.TenNguoiDung : "Khách vãng lai"),
+                SoDienThoai = o.SoDienThoaiNhanHang ?? "",
+                DiaChi = o.DiaChiNhanHang ?? "",
+                TongTien = o.TongTien ?? 0m,
+                GiamGia = o.TienGiamGiaDaChot ?? 0m,
+                PhiVanChuyen = o.PhiVanChuyenDaChot ?? 0m,
+                TrangThai = o.TrangThaiDonHang ?? OrderRules.Pending,
+                PhuongThuc = o.ThanhToans.OrderByDescending(t => t.NgayTao).Select(t => t.PhuongThuc).FirstOrDefault() ?? "COD",
+                TrangThaiThanhToan = o.ThanhToans.OrderByDescending(t => t.NgayTao).Select(t => t.TrangThai).FirstOrDefault() ?? "Chưa thanh toán"
+            })
+            .ToListAsync();
+
+        var columns = new List<ExcelColumn>
+        {
+            new() { Header = "Mã đơn hàng", Width = 16, Type = ExcelCellType.TextCenter },
+            new() { Header = "Ngày đặt", Width = 20, Type = ExcelCellType.DateTime },
+            new() { Header = "Khách nhận", Width = 25, Type = ExcelCellType.Text },
+            new() { Header = "Điện thoại", Width = 16, Type = ExcelCellType.TextCenter },
+            new() { Header = "Địa chỉ nhận hàng", Width = 35, Type = ExcelCellType.Text },
+            new() { Header = "Tiền hàng (VNĐ)", Width = 20, Type = ExcelCellType.Currency },
+            new() { Header = "Giảm giá", Width = 16, Type = ExcelCellType.Currency },
+            new() { Header = "Phí ship", Width = 16, Type = ExcelCellType.Currency },
+            new() { Header = "Trạng thái đơn", Width = 20, Type = ExcelCellType.TextCenter },
+            new() { Header = "Hình thức TT", Width = 18, Type = ExcelCellType.TextCenter },
+            new() { Header = "Trạng thái TT", Width = 18, Type = ExcelCellType.TextCenter }
+        };
+
+        var rows = new List<object?[]>();
+        decimal sumTotal = 0;
+        foreach (var item in list)
+        {
+            sumTotal += item.TongTien;
+            rows.Add(new object?[]
+            {
+                $"#DH-{item.MaDonHang:D6}",
+                item.NgayDat,
+                item.KhachHang,
+                item.SoDienThoai,
+                item.DiaChi,
+                item.TongTien,
+                item.GiamGia,
+                item.PhiVanChuyen,
+                item.TrangThai,
+                item.PhuongThuc,
+                item.TrangThaiThanhToan
+            });
+        }
+
+        var summary = new object?[]
+        {
+            "TỔNG CỘNG",
+            null,
+            $"{list.Count} / {totalMatch} đơn hàng",
+            null,
+            null,
+            sumTotal,
+            null,
+            null,
+            null,
+            null,
+            null
+        };
+
+        var noteCount = totalMatch > list.Count ? $" (Đã xuất {list.Count}/{totalMatch} đơn khớp bộ lọc)" : "";
+        var fileBytes = ExcelExportService.CreateWorkbook(
+            "BÁO CÁO DANH SÁCH ĐƠN HÀNG - EMUA TECHNOLOGY STORE",
+            $"Thời gian xuất: {now:dd/MM/yyyy HH:mm} | Bộ lọc: {status ?? "Tất cả"} | Thời gian: {timeRange} | Người xuất: {User.Identity?.Name ?? "Nhân viên"}{noteCount}",
+            columns,
+            rows,
+            summary);
+
+        var fileName = $"BaoCao_DonHang_{now:yyyyMMdd_HHmm}.xlsx";
+        return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
+    }
+
     public class SendMessageRequest
     {
         public int OrderId { get; set; }

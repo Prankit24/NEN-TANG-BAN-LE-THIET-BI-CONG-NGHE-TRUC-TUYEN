@@ -197,12 +197,16 @@ builder.Services.AddScoped<AIServiceOrchestrator>();
 builder.Services.AddScoped<RecommendationService>();
 
 builder.Services.AddSingleton<IUndoDeletionManager, UndoDeletionManager>();
+builder.Services.AddSingleton<ContactSettingsService>();
+builder.Services.AddSingleton<HomeLayoutSettingsService>();
+builder.Services.AddScoped<ReportCenterService>();
 
 // Tra cứu tình trạng đơn hàng của khách bằng dữ liệu thật (không để AI đoán).
 builder.Services.AddScoped<OrderTrackingAssistant>();
 
 // Dịch vụ lưu trữ hình ảnh sản phẩm (Supabase Storage + Fallback nội bộ)
 builder.Services.AddScoped<IProductImageStorageService, ProductImageStorageService>();
+builder.Services.AddScoped<IReviewImageStorageService, ReviewImageStorageService>();
 builder.Services.AddScoped<TelegramNotificationService>();
 
 // ============================================================
@@ -816,12 +820,19 @@ if (!app.Environment.IsDevelopment())
 // ============================================================
 //
 // Phục vụ CSS, JavaScript, ảnh từ wwwroot.
-//
-// Lưu ý:
-// Compression không thay thế tối ưu kích thước ảnh.
+// Thiết lập Cache-Control Header cho trình duyệt để giảm tối đa tải lại tài nguyên tĩnh (CSS, JS, Fonts, Images)
 // ============================================================
 
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        // Cache tài nguyên tĩnh trong 7 ngày trên trình duyệt người dùng (giảm tải mạng Somee)
+        const int durationInSeconds = 60 * 60 * 24 * 7;
+        ctx.Context.Response.Headers[Microsoft.Net.Http.Headers.HeaderNames.CacheControl] =
+            "public,max-age=" + durationInSeconds;
+    }
+});
 
 // Khởi tạo ImageUrlHelper với WebRootPath
 EMua.Helpers.ImageUrlHelper.Initialize(app.Environment.WebRootPath);

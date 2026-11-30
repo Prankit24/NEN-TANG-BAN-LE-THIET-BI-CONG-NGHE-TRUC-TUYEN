@@ -310,6 +310,7 @@ public sealed class OrderWorkflowService
 			order.TrangThaiDonHang = target;
 			if (target == OrderRules.Completed)
 			{
+				order.NgayHoanThanh ??= OrderRules.VietnamNow();
 				if (!string.IsNullOrWhiteSpace(proof)) order.AnhXacNhanGiao = proof;
 				if (p != null && !OrderRules.IsPaid(p.TrangThai))
 				{

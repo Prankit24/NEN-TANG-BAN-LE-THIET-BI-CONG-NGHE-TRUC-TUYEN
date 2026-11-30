@@ -1,0 +1,364 @@
+@model EMua.Models.ViewModels.ReportDataPackage
+@inject EMua.Services.ContactSettingsService ContactService
+@{
+    Layout = null;
+    var contact = ContactService.Get();
+}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@Model.Title - EMUA STORE</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: #172033;
+            background-color: #f4f6fa;
+            margin: 0;
+            padding: 24px 0;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+        }
+
+        .report-print-container {
+            max-width: @(Model.IsLandscape ? "1120px" : "880px");
+            margin: 0 auto;
+            background: #fff;
+            padding: 32px 36px;
+            border: 1px solid #dfe5ed;
+            box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+            position: relative;
+        }
+
+        .report-header {
+            border-bottom: 2px solid #315efb;
+            padding-bottom: 16px;
+            margin-bottom: 20px;
+        }
+
+        .brand-logo {
+            font-size: 26px;
+            font-weight: 850;
+            letter-spacing: -0.5px;
+            color: #315efb;
+            margin-bottom: 2px;
+        }
+
+        .brand-sub {
+            font-size: 13px;
+            color: #64748b;
+        }
+
+        .report-title-box {
+            text-align: center;
+            margin-bottom: 24px;
+        }
+
+        .report-title {
+            font-size: 22px;
+            font-weight: 800;
+            color: #0f172a;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+        }
+
+        .report-subtitle {
+            font-size: 13px;
+            color: #475569;
+            margin-bottom: 0;
+        }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+            margin-bottom: 24px;
+        }
+
+        .kpi-card {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            padding: 12px 14px;
+            border-radius: 4px;
+        }
+
+        .kpi-label {
+            font-size: 11.5px;
+            text-transform: uppercase;
+            font-weight: 600;
+            color: #64748b;
+            margin-bottom: 4px;
+        }
+
+        .kpi-value {
+            font-size: 16px;
+            font-weight: 750;
+            color: #0f172a;
+        }
+
+        .table-report {
+            width: 100%;
+            margin-bottom: 20px;
+            border-collapse: collapse;
+        }
+
+        .table-report th {
+            background-color: #f1f5f9;
+            color: #334155;
+            font-weight: 700;
+            font-size: 11.5px;
+            text-transform: uppercase;
+            padding: 8px 10px;
+            border: 1px solid #cbd5e1;
+            white-space: nowrap;
+        }
+
+        .table-report td {
+            font-size: 12px;
+            padding: 7px 10px;
+            border: 1px solid #e2e8f0;
+            color: #1e293b;
+        }
+
+        .table-report tfoot td {
+            background-color: #f8fafc;
+            font-weight: 750;
+            font-size: 12.5px;
+            border-top: 2px solid #cbd5e1;
+        }
+
+        .report-footer-signatures {
+            margin-top: 36px;
+            display: flex;
+            justify-content: space-between;
+            page-break-inside: avoid;
+        }
+
+        .signature-block {
+            text-align: center;
+            width: 200px;
+        }
+
+        .signature-title {
+            font-size: 13px;
+            font-weight: 700;
+            color: #1e293b;
+            margin-bottom: 4px;
+        }
+
+        .signature-note {
+            font-size: 11.5px;
+            color: #64748b;
+            font-style: italic;
+            margin-bottom: 50px;
+        }
+
+        .signature-name {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #0f172a;
+        }
+
+        .report-disclaimer {
+            font-size: 11px;
+            color: #64748b;
+            border-top: 1px dashed #cbd5e1;
+            padding-top: 10px;
+            margin-top: 24px;
+            font-style: italic;
+        }
+
+        .no-print-toolbar {
+            max-width: @(Model.IsLandscape ? "1120px" : "880px");
+            margin: 0 auto 16px auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        @@page {
+            size: @(Model.IsLandscape ? "A4 landscape" : "A4 portrait");
+            margin: 10mm 12mm;
+        }
+
+        @@media print {
+            body {
+                background: #fff !important;
+                color: #000 !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+
+            .no-print, .no-print-toolbar {
+                display: none !important;
+            }
+
+            .report-print-container {
+                border: 0 !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                max-width: 100% !important;
+                box-shadow: none !important;
+            }
+
+            table {
+                page-break-inside: auto;
+            }
+
+            thead {
+                display: table-header-group;
+            }
+
+            tr {
+                page-break-inside: avoid;
+                page-break-after: auto;
+            }
+
+            tfoot {
+                display: table-footer-group;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="no-print-toolbar no-print">
+        <a href="javascript:window.close()" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i> Đóng cửa sổ
+        </a>
+        <div class="d-flex gap-2">
+            <button onclick="window.print()" class="btn btn-primary btn-sm px-3">
+                <i class="bi bi-printer me-1"></i> In / Lưu PDF ngay
+            </button>
+        </div>
+    </div>
+
+    <div class="report-print-container">
+        <!-- HEADER CỬA HÀNG -->
+        <div class="report-header d-flex justify-content-between align-items-center">
+            <div>
+                <div class="brand-logo">EMUA STORE</div>
+                <div class="brand-sub">Hệ thống phân phối thiết bị công nghệ & điện tử chính hãng</div>
+                <div class="brand-sub"><i class="bi bi-telephone me-1"></i> Hotline hỗ trợ: @(contact.Hotline ?? "1800 2005") | Website: emua.vn</div>
+            </div>
+            <div class="text-end">
+                <div class="small text-muted">Mẫu báo cáo chuẩn nội bộ</div>
+                <div class="small">Ngày xuất: <strong>@Model.GeneratedAt.ToString("dd/MM/yyyy HH:mm")</strong></div>
+                <div class="small">Người lập: <strong>@Model.CreatedBy</strong></div>
+            </div>
+        </div>
+
+        <!-- TIÊU ĐỀ BÁO CÁO -->
+        <div class="report-title-box">
+            <div class="report-title">@Model.Title</div>
+            <div class="report-subtitle">@Model.Subtitle</div>
+        </div>
+
+        <!-- KPI SUMMARY NẾU CÓ -->
+        @if (Model.SummaryMetrics != null && Model.SummaryMetrics.Count > 0)
+        {
+            <div class="kpi-grid">
+                @foreach (var kpi in Model.SummaryMetrics)
+                {
+                    <div class="kpi-card">
+                        <div class="kpi-label">@kpi.Key</div>
+                        <div class="kpi-value">@kpi.Value</div>
+                    </div>
+                }
+            </div>
+        }
+
+        <!-- BẢNG DỮ LIỆU CHI TIẾT -->
+        <table class="table-report">
+            <thead>
+                <tr>
+                    @foreach (var h in Model.Headers)
+                    {
+                        <th>@h</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Rows == null || Model.Rows.Count == 0)
+                {
+                    <tr>
+                        <td colspan="@(Model.Headers.Count)" class="text-center py-4 text-muted">
+                            <em>Không có dữ liệu phát sinh trong kỳ báo cáo đã chọn.</em>
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var row in Model.Rows)
+                    {
+                        <tr>
+                            @foreach (var cell in row)
+                            {
+                                <td>@cell</td>
+                            }
+                        </tr>
+                    }
+                }
+            </tbody>
+            @if (Model.SummaryFooter != null && Model.SummaryFooter.Count > 0)
+            {
+                <tfoot>
+                    <tr>
+                        @foreach (var f in Model.SummaryFooter)
+                        {
+                            <td>@f</td>
+                        }
+                    </tr>
+                </tfoot>
+            }
+        </table>
+
+        <!-- CHỮ KÝ VÀ NGHIỆM THU (CHỈ DÀNH CHO CÁC BÁO CÁO CẦN KÝ DUYỆT) -->
+        @{
+            bool requiresFullSignatures = Model.Title.Contains("TỔNG HỢP KINH DOANH") || 
+                                          Model.Title.Contains("LỢI NHUẬN") || 
+                                          Model.Title.Contains("HÓA ĐƠN") || 
+                                          Model.Title.Contains("NHẬP KHO");
+        }
+        @if (requiresFullSignatures)
+        {
+            <div class="report-footer-signatures">
+                <div class="signature-block">
+                    <div class="signature-title">Người lập báo cáo</div>
+                    <div class="signature-note">(Ký và ghi rõ họ tên)</div>
+                    <div class="signature-name">@Model.CreatedBy</div>
+                </div>
+                <div class="signature-block">
+                    <div class="signature-title">Kế toán / Đối soát</div>
+                    <div class="signature-note">(Ký và xác nhận)</div>
+                    <div class="signature-name">....................................</div>
+                </div>
+                <div class="signature-block">
+                    <div class="signature-title">Ban giám đốc duyệt</div>
+                    <div class="signature-note">(Ký và đóng dấu)</div>
+                    <div class="signature-name">....................................</div>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="report-footer-signatures" style="justify-content: flex-end;">
+                <div class="signature-block">
+                    <div class="signature-title">Người lập báo cáo</div>
+                    <div class="signature-note">(Ký và ghi rõ họ tên)</div>
+                    <div class="signature-name">@Model.CreatedBy</div>
+                </div>
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(Model.Note))
+        {
+            <div class="report-disclaimer">
+                <strong>* Ghi chú nghiệp vụ:</strong> @Model.Note
+            </div>
+        }
+    </div>
+</body>
+</html>

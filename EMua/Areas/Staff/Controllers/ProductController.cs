@@ -104,74 +104,57 @@ public class ProductController : StaffControllerBase
             query = query.Where(x => x.MaDanhMuc == categoryId.Value);
         }
 
-        var allProducts = await query.ToListAsync();
+        // Lọc tồn kho trực tiếp tại Database bằng sub-query EF Core
+        if (!string.IsNullOrWhiteSpace(stockFilter) && stockFilter != "all")
+        {
+            query = stockFilter switch
+            {
+                "out" => query.Where(p => !p.BienTheSanPhams.Any() || p.BienTheSanPhams.Sum(b => b.SoLuong) == 0),
+                "low" => query.Where(p => p.BienTheSanPhams.Any() && p.BienTheSanPhams.Sum(b => b.SoLuong) > 0 && p.BienTheSanPhams.Sum(b => b.SoLuong) <= 10),
+                "in" => query.Where(p => p.BienTheSanPhams.Sum(b => b.SoLuong) > 10),
+                _ => query
+            };
+        }
 
-        int missingImageCount = allProducts.Count(x => CountValidImages(x) == 0);
-
-        // Lọc theo trạng thái hình ảnh (11h tối truy cập ?imageFilter=missing để xem các SP còn sót)
+        // Lọc theo trạng thái hình ảnh tại Database
         if (string.Equals(imageFilter, "missing", StringComparison.OrdinalIgnoreCase))
         {
-            allProducts = allProducts.Where(x => CountValidImages(x) == 0).ToList();
+            query = query.Where(p => !p.SanPhamHinhAnhs.Any(img => img.DuongDanAnh != null && !img.DuongDanAnh.Contains("no-image"))
+                                  && !p.BienTheSanPhams.Any(v => v.HinhAnh != null && !v.HinhAnh.Contains("no-image")));
         }
         else if (string.Equals(imageFilter, "has-image", StringComparison.OrdinalIgnoreCase))
         {
-            allProducts = allProducts.Where(x => CountValidImages(x) > 0).ToList();
+            query = query.Where(p => p.SanPhamHinhAnhs.Any(img => img.DuongDanAnh != null && !img.DuongDanAnh.Contains("no-image"))
+                                  || p.BienTheSanPhams.Any(v => v.HinhAnh != null && !v.HinhAnh.Contains("no-image")));
         }
 
-        // Mặc định (id-asc): FIX CỨNG thứ tự theo Mã SP tăng dần (#SP-0001 -> hết), thêm ảnh xong vẫn đứng yên tại chỗ
+        // Sắp xếp trực tiếp tại Database (Server-side OrderBy)
         sort = string.IsNullOrWhiteSpace(sort) ? "id-asc" : sort.Trim();
-        switch (sort)
+        query = sort switch
         {
-            case "newest":
-                allProducts = allProducts.OrderByDescending(x => x.MaSanPham).ToList();
-                break;
-            case "name-asc":
-                allProducts = allProducts.OrderBy(x => x.TenSanPham).ThenBy(x => x.MaSanPham).ToList();
-                break;
-            case "name-desc":
-                allProducts = allProducts.OrderByDescending(x => x.TenSanPham).ThenBy(x => x.MaSanPham).ToList();
-                break;
-            case "price-asc":
-                allProducts = allProducts.OrderBy(x => x.BienTheSanPhams.Min(b => (decimal?)b.Gia) ?? x.GiaGoc ?? 0).ThenBy(x => x.MaSanPham).ToList();
-                break;
-            case "price-desc":
-                allProducts = allProducts.OrderByDescending(x => x.BienTheSanPhams.Max(b => (decimal?)b.Gia) ?? x.GiaGoc ?? 0).ThenBy(x => x.MaSanPham).ToList();
-                break;
-            case "oldest":
-            case "id-asc":
-            default:
-                allProducts = allProducts.OrderBy(x => x.MaSanPham).ToList();
-                break;
-        }
+            "newest" => query.OrderByDescending(x => x.MaSanPham),
+            "name-asc" => query.OrderBy(x => x.TenSanPham).ThenBy(x => x.MaSanPham),
+            "name-desc" => query.OrderByDescending(x => x.TenSanPham).ThenBy(x => x.MaSanPham),
+            "price-asc" => query.OrderBy(x => x.BienTheSanPhams.Min(b => (decimal?)b.Gia) ?? x.GiaGoc ?? 0).ThenBy(x => x.MaSanPham),
+            "price-desc" => query.OrderByDescending(x => x.BienTheSanPhams.Max(b => (decimal?)b.Gia) ?? x.GiaGoc ?? 0).ThenBy(x => x.MaSanPham),
+            _ => query.OrderBy(x => x.MaSanPham)
+        };
 
-        // Lọc tồn kho ở cấp độ sản phẩm
-        if (!string.IsNullOrWhiteSpace(stockFilter) && stockFilter != "all")
-        {
-            if (stockFilter == "out")
-            {
-                allProducts = allProducts.Where(p => p.BienTheSanPhams.Sum(b => b.SoLuong) == 0).ToList();
-            }
-            else if (stockFilter == "low")
-            {
-                allProducts = allProducts.Where(p => {
-                    var s = p.BienTheSanPhams.Sum(b => b.SoLuong);
-                    return s > 0 && s <= 10;
-                }).ToList();
-            }
-            else if (stockFilter == "in")
-            {
-                allProducts = allProducts.Where(p => p.BienTheSanPhams.Sum(b => b.SoLuong) > 10).ToList();
-            }
-        }
-
-        int totalItems = allProducts.Count;
+        // Đếm tổng số bản ghi tại Database (không load tất cả vào RAM)
+        int totalItems = await query.CountAsync();
         int totalPages = (int)Math.Ceiling(totalItems / (double)pageSize);
         page = Math.Max(1, Math.Min(page, totalPages == 0 ? 1 : totalPages));
 
-        var pagedItems = allProducts
+        // Phân trang tại Database bằng Skip & Take
+        var pagedItems = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .ToList();
+            .ToListAsync();
+
+        // Đếm số sản phẩm thiếu ảnh riêng lẻ chỉ khi cần
+        int missingImageCount = await _db.SanPhams.AsNoTracking()
+            .CountAsync(p => !p.SanPhamHinhAnhs.Any(img => img.DuongDanAnh != null && !img.DuongDanAnh.Contains("no-image"))
+                          && !p.BienTheSanPhams.Any(v => v.HinhAnh != null && !v.HinhAnh.Contains("no-image")));
 
         ViewBag.Search = q;
         ViewBag.Status = status ?? "all";
@@ -374,10 +357,12 @@ public class ProductController : StaffControllerBase
         await _db.SaveChangesAsync();
         InvalidateProductCache();
 
+        var productName = string.IsNullOrWhiteSpace(product.TenSanPham) ? $"Sản phẩm #{product.MaSanPham}" : product.TenSanPham;
+
         var undoItem = _undoManager.RegisterPendingDeletion(
             DeletionTargetType.ProductImage,
             product.MaSanPham,
-            product.TenSanPham,
+            productName,
             $"{savedImgUrl}|{wasMain}|{oldThuTu}",
             User);
 
@@ -401,9 +386,14 @@ public class ProductController : StaffControllerBase
             return BadRequest(new { success = false, message = errorMessage ?? "Không thể hoàn tác." });
         }
 
+        if (item == null)
+        {
+            return BadRequest(new { success = false, message = "Không tìm thấy dữ liệu hoàn tác." });
+        }
+
         var product = await _db.SanPhams
             .Include(x => x.SanPhamHinhAnhs)
-            .FirstOrDefaultAsync(x => x.MaSanPham == item!.EntityId);
+            .FirstOrDefaultAsync(x => x.MaSanPham == item.EntityId);
 
         if (product == null)
         {
@@ -618,13 +608,31 @@ public class ProductController : StaffControllerBase
     public async Task<IActionResult> ToggleVisibility(int id)
     {
         var product = await _db.SanPhams.FindAsync(id);
-        if (product == null) return NotFound();
+        if (product == null)
+        {
+            if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+                return Json(new { success = false, message = "Không tìm thấy sản phẩm." });
+            return NotFound();
+        }
 
         product.TrangThaiSanPham = (product.TrangThaiSanPham == "Ẩn") ? "Còn hàng" : "Ẩn";
         await _db.SaveChangesAsync();
         InvalidateProductCache();
 
-        TempData["Success"] = $"Đã {(product.TrangThaiSanPham == "Ẩn" ? "ẩn" : "hiển thị")} sản phẩm #SP-{id:D4}.";
+        var isHidden = product.TrangThaiSanPham == "Ẩn";
+        var msg = $"Đã {(isHidden ? "ẩn" : "hiển thị")} sản phẩm #SP-{id:D4}.";
+        
+        if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
+        {
+            return Json(new { 
+                success = true, 
+                message = msg, 
+                isHidden = isHidden, 
+                status = product.TrangThaiSanPham 
+            });
+        }
+
+        TempData["Success"] = msg;
         return RedirectToAction(nameof(Index));
     }
 
@@ -775,5 +783,142 @@ public class ProductController : StaffControllerBase
     private async Task<string> SaveImageAsync(IFormFile image)
     {
         return await _storageService.SaveProductImageAsync(image);
+    }
+
+    // =========================================================
+    // XUẤT DANH SÁCH SẢN PHẨM & TỒN KHO RA EXCEL (.XLSX)
+    // =========================================================
+    [HttpGet]
+    public async Task<IActionResult> ExportExcel(
+        string? q,
+        string? status,
+        int? brandId,
+        int? categoryId,
+        string? stockFilter)
+    {
+        var query = _db.SanPhams.AsNoTracking()
+            .Include(x => x.MaDanhMucNavigation)
+            .Include(x => x.MaThuongHieuNavigation)
+            .Include(x => x.BienTheSanPhams)
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var search = q.Trim();
+            var searchUpper = search.ToUpperInvariant();
+
+            int? exactProductId = null;
+            if (searchUpper.StartsWith("#SP-") || searchUpper.StartsWith("SP-"))
+            {
+                var numPart = searchUpper.Replace("#SP-", "").Replace("SP-", "").Trim();
+                if (int.TryParse(numPart, out var parsed)) exactProductId = parsed;
+            }
+            else if (int.TryParse(search, out var parsedNum))
+            {
+                exactProductId = parsedNum;
+            }
+
+            var pattern = $"%{search}%";
+            query = query.Where(x =>
+                (exactProductId.HasValue && x.MaSanPham == exactProductId.Value)
+                || (x.TenSanPham != null && EF.Functions.ILike(x.TenSanPham, pattern))
+                || (x.MoTa != null && EF.Functions.ILike(x.MoTa, pattern)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(status) && status != "all")
+        {
+            query = query.Where(x => x.TrangThaiSanPham == status);
+        }
+
+        if (brandId.HasValue && brandId.Value > 0)
+        {
+            query = query.Where(x => x.MaThuongHieu == brandId.Value);
+        }
+
+        if (categoryId.HasValue && categoryId.Value > 0)
+        {
+            query = query.Where(x => x.MaDanhMuc == categoryId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(stockFilter) && stockFilter != "all")
+        {
+            query = stockFilter switch
+            {
+                "out" => query.Where(x => !x.BienTheSanPhams.Any() || x.BienTheSanPhams.Sum(b => b.SoLuong) == 0),
+                "low" => query.Where(x => x.BienTheSanPhams.Any() && x.BienTheSanPhams.Sum(b => b.SoLuong) > 0 && x.BienTheSanPhams.Sum(b => b.SoLuong) <= 10),
+                "in" => query.Where(x => x.BienTheSanPhams.Sum(b => b.SoLuong) > 10),
+                _ => query
+            };
+        }
+
+        var totalMatch = await query.CountAsync();
+        var products = await query
+            .OrderByDescending(x => x.MaSanPham)
+            .Take(1500)
+            .ToListAsync();
+
+        var columns = new List<ExcelColumn>
+        {
+            new() { Header = "Mã SP", Width = 14, Type = ExcelCellType.TextCenter },
+            new() { Header = "Tên sản phẩm", Width = 38, Type = ExcelCellType.Text },
+            new() { Header = "Danh mục", Width = 22, Type = ExcelCellType.Text },
+            new() { Header = "Thương hiệu", Width = 20, Type = ExcelCellType.Text },
+            new() { Header = "Số biến thể", Width = 14, Type = ExcelCellType.Number },
+            new() { Header = "Tổng tồn kho", Width = 16, Type = ExcelCellType.Number },
+            new() { Header = "Giá thấp nhất", Width = 20, Type = ExcelCellType.Currency },
+            new() { Header = "Giá cao nhất", Width = 20, Type = ExcelCellType.Currency },
+            new() { Header = "Trạng thái hiển thị", Width = 20, Type = ExcelCellType.TextCenter }
+        };
+
+        var rows = new List<object?[]>();
+        int totalStock = 0;
+
+        foreach (var p in products)
+        {
+            var variants = p.BienTheSanPhams ?? new List<BienTheSanPham>();
+            int sumQuantity = variants.Sum(v => v.SoLuong);
+            totalStock += sumQuantity;
+
+            decimal minPrice = variants.Any() ? variants.Min(v => v.Gia) : 0m;
+            decimal maxPrice = variants.Any() ? variants.Max(v => v.Gia) : 0m;
+
+            rows.Add(new object?[]
+            {
+                $"#SP-{p.MaSanPham:D4}",
+                p.TenSanPham,
+                p.MaDanhMucNavigation?.TenDanhMuc ?? "Chưa phân loại",
+                p.MaThuongHieuNavigation?.TenThuongHieu ?? "Chưa có",
+                variants.Count,
+                sumQuantity,
+                minPrice,
+                maxPrice,
+                p.TrangThaiSanPham ?? "Còn hàng"
+            });
+        }
+
+        var summary = new object?[]
+        {
+            "TỔNG CỘNG",
+            $"{products.Count} / {totalMatch} sản phẩm",
+            null,
+            null,
+            null,
+            totalStock,
+            null,
+            null,
+            null
+        };
+
+        var now = OrderRules.VietnamNow();
+        var noteCount = totalMatch > products.Count ? $" (Đã xuất {products.Count}/{totalMatch} sản phẩm)" : "";
+        var fileBytes = ExcelExportService.CreateWorkbook(
+            "BÁO CÁO DANH MỤC SẢN PHẨM & TỒN KHO - EMUA STORE",
+            $"Thời gian xuất: {now:dd/MM/yyyy HH:mm} | Bộ lọc tồn kho: {stockFilter ?? "Tất cả"} | Người xuất: {User.Identity?.Name ?? "Nhân viên"}{noteCount}",
+            columns,
+            rows,
+            summary);
+
+        var fileName = $"BaoCao_TonKho_{now:yyyyMMdd_HHmm}.xlsx";
+        return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
     }
 }

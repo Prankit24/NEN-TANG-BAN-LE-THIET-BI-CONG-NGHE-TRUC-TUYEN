@@ -13,77 +13,7 @@ document.addEventListener("DOMContentLoaded", function () {
         return;
     }
 
-    const POSITION_KEY = "emuaAiPosition";
-    const DRAG_THRESHOLD = 5;
-
-    let isDragging = false;
-    let hasMoved = false;
-    let startMouseX = 0;
-    let startMouseY = 0;
-    let startLeft = 0;
-    let startTop = 0;
-
-    function saveAiPosition() {
-        const rect = wrapper.getBoundingClientRect();
-
-        try {
-            localStorage.setItem(
-                POSITION_KEY,
-                JSON.stringify({
-                    left: rect.left,
-                    top: rect.top
-                })
-            );
-        } catch (error) {
-            console.error("Không thể lưu vị trí EMUA AI:", error);
-        }
-    }
-
-    function restoreAiPosition() {
-        try {
-            const saved = localStorage.getItem(POSITION_KEY);
-
-            if (!saved) {
-                return;
-            }
-
-            const position = JSON.parse(saved);
-
-            if (
-                typeof position.left !== "number" ||
-                typeof position.top !== "number"
-            ) {
-                return;
-            }
-
-            const maxLeft = Math.max(
-                10,
-                window.innerWidth - wrapper.offsetWidth - 10
-            );
-
-            const maxTop = Math.max(
-                10,
-                window.innerHeight - wrapper.offsetHeight - 10
-            );
-
-            const left = Math.max(
-                10,
-                Math.min(maxLeft, position.left)
-            );
-
-            const top = Math.max(
-                10,
-                Math.min(maxTop, position.top)
-            );
-
-            wrapper.style.left = left + "px";
-            wrapper.style.top = top + "px";
-            wrapper.style.right = "auto";
-            wrapper.style.bottom = "auto";
-        } catch (error) {
-            console.error("Vị trí AI không hợp lệ:", error);
-        }
-    }
+    try { localStorage.removeItem("emuaAiPosition"); } catch (e) { }
 
     function positionChatNearMascot() {
         if (!chatBox.classList.contains("open")) {
@@ -120,135 +50,6 @@ document.addEventListener("DOMContentLoaded", function () {
         chatBox.style.bottom = "auto";
     }
 
-    function moveMascot(clientX, clientY) {
-        const deltaX = clientX - startMouseX;
-        const deltaY = clientY - startMouseY;
-
-        if (
-            !hasMoved &&
-            (
-                Math.abs(deltaX) > DRAG_THRESHOLD ||
-                Math.abs(deltaY) > DRAG_THRESHOLD
-            )
-        ) {
-            hasMoved = true;
-        }
-
-        if (!hasMoved) {
-            return;
-        }
-
-        let newLeft = startLeft + deltaX;
-        let newTop = startTop + deltaY;
-
-        const maxLeft = Math.max(
-            10,
-            window.innerWidth - wrapper.offsetWidth - 10
-        );
-
-        const maxTop = Math.max(
-            10,
-            window.innerHeight - wrapper.offsetHeight - 10
-        );
-
-        newLeft = Math.max(10, Math.min(maxLeft, newLeft));
-        newTop = Math.max(10, Math.min(maxTop, newTop));
-
-        wrapper.style.left = newLeft + "px";
-        wrapper.style.top = newTop + "px";
-        wrapper.style.right = "auto";
-        wrapper.style.bottom = "auto";
-        positionChatNearMascot();
-    }
-
-    function startDragging(clientX, clientY) {
-        const rect = wrapper.getBoundingClientRect();
-
-        isDragging = true;
-        hasMoved = false;
-
-        startMouseX = clientX;
-        startMouseY = clientY;
-        startLeft = rect.left;
-        startTop = rect.top;
-
-        aiButton.classList.add("dragging");
-    }
-
-    function stopDragging() {
-        if (!isDragging) {
-            return;
-        }
-
-        isDragging = false;
-        aiButton.classList.remove("dragging");
-
-        if (hasMoved) {
-            saveAiPosition();
-        }
-    }
-
-    restoreAiPosition();
-    aiButton.addEventListener("mousedown", function (event) {
-        if (event.button !== 0) {
-            return;
-        }
-
-        startDragging(event.clientX, event.clientY);
-        event.preventDefault();
-    });
-
-    document.addEventListener("mousemove", function (event) {
-        if (!isDragging) {
-            return;
-        }
-
-        if (event.buttons !== 1) {
-            stopDragging();
-            return;
-        }
-
-        moveMascot(event.clientX, event.clientY);
-    });
-
-    document.addEventListener("mouseup", stopDragging);
-    window.addEventListener("blur", stopDragging);
-    aiButton.addEventListener("dragstart", function (event) {
-        event.preventDefault();
-    });
-    aiButton.addEventListener(
-        "touchstart",
-        function (event) {
-            if (event.touches.length !== 1) {
-                return;
-            }
-
-            const touch = event.touches[0];
-            startDragging(touch.clientX, touch.clientY);
-        },
-        { passive: true }
-    );
-
-    document.addEventListener(
-        "touchmove",
-        function (event) {
-            if (!isDragging || event.touches.length !== 1) {
-                return;
-            }
-
-            const touch = event.touches[0];
-            moveMascot(touch.clientX, touch.clientY);
-
-            if (hasMoved) {
-                event.preventDefault();
-            }
-        },
-        { passive: false }
-    );
-
-    document.addEventListener("touchend", stopDragging);
-    document.addEventListener("touchcancel", stopDragging);
-
     function toggleChat() {
         const isOpen = chatBox.classList.contains("open");
 
@@ -264,14 +65,7 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    aiButton.addEventListener("click", function () {
-        if (hasMoved) {
-            hasMoved = false;
-            return;
-        }
-
-        toggleChat();
-    });
+    aiButton.addEventListener("click", toggleChat);
 
     if (helpButton) {
         helpButton.addEventListener("click", function (event) {
@@ -614,3 +408,6 @@ document.addEventListener("DOMContentLoaded", function () {
         positionChatNearMascot();
     });
 });
+
+
+

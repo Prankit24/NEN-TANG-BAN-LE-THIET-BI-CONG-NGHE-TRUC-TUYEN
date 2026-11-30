@@ -1,4 +1,4 @@
-
+﻿
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -21,6 +21,7 @@ namespace EMua.Controllers
         private readonly ILogger<HomeController> _logger;
         private readonly EMuaDbContext _db;
         private readonly IMemoryCache _cache;
+        private readonly HomeLayoutSettingsService _layoutService;
 
         public const string HomeCacheKey = AppCacheKeys.Home;
         public const string CategoriesCacheKey = AppCacheKeys.Categories;
@@ -35,11 +36,13 @@ namespace EMua.Controllers
         public HomeController(
             ILogger<HomeController> logger,
             EMuaDbContext db,
-            IMemoryCache cache)
+            IMemoryCache cache,
+            HomeLayoutSettingsService layoutService)
         {
             _logger = logger;
             _db = db;
             _cache = cache;
+            _layoutService = layoutService;
         }
 
         public async Task<IActionResult> Index()
@@ -181,7 +184,9 @@ namespace EMua.Controllers
                     x.TenSanPham,
                     x.GiaGoc,
                     x.MaThuongHieu,
+                    x.MaDanhMuc,
                     ThuongHieuTen = x.MaThuongHieuNavigation != null ? x.MaThuongHieuNavigation.TenThuongHieu : null,
+                    DanhMucTen = x.MaDanhMucNavigation != null ? x.MaDanhMucNavigation.TenDanhMuc : null,
                     MainImage = x.SanPhamHinhAnhs
                         .Where(img => !string.IsNullOrEmpty(img.DuongDanAnh))
                         .OrderByDescending(img => img.LaAnhChinh)
@@ -209,11 +214,19 @@ namespace EMua.Controllers
                 TenSanPham = item.TenSanPham,
                 GiaGoc = item.GiaGoc,
                 MaThuongHieu = item.MaThuongHieu,
+                MaDanhMuc = item.MaDanhMuc,
                 MaThuongHieuNavigation = new ThuongHieu
                 {
                     MaThuongHieu = item.MaThuongHieu,
                     TenThuongHieu = item.ThuongHieuTen ?? "EMUA"
                 },
+                MaDanhMucNavigation = item.MaDanhMuc.HasValue
+                    ? new DanhMucSanPham
+                    {
+                        MaDanhMuc = item.MaDanhMuc.Value,
+                        TenDanhMuc = item.DanhMucTen
+                    }
+                    : null,
                 SanPhamHinhAnhs = string.IsNullOrEmpty(item.MainImage)
                     ? new List<SanPhamHinhAnh>()
                     : new List<SanPhamHinhAnh>
@@ -244,6 +257,18 @@ namespace EMua.Controllers
             var totalTimer = Stopwatch.StartNew();
             var stepTimer = Stopwatch.StartNew();
 
+            // Tối ưu hóa: Kiểm tra cấu hình bố cục trang chủ để không truy vấn các section bị tắt
+            var layoutConfig = _layoutService.Get();
+            var enabledSections = layoutConfig.Sections
+                .Where(s => s.IsEnabled)
+                .Select(s => s.SectionKey)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            bool needFlashSale = enabledSections.Contains("flash_sale");
+            bool needFeatured = enabledSections.Contains("featured_products");
+            bool needCategories = enabledSections.Contains("categories") || enabledSections.Contains("hero");
+            bool needBrands = enabledSections.Contains("brands");
+
             var baseQuery = _db.SanPhams
                 .AsNoTracking()
                 .Where(x =>
@@ -256,109 +281,73 @@ namespace EMua.Controllers
                         v.SoLuong > 0 &&
                         v.TrangThai == "Còn hàng"));
 
-            // 1. Flash Sale: Lấy tối đa 5 sản phẩm đang giảm giá sâu nhất (GiaGoc > GiaBan)
-            stepTimer.Restart();
-            var flashSaleIds = await availableQuery
-                .Where(x => x.GiaGoc.HasValue && x.GiaGoc.Value > 0 &&
-                            x.BienTheSanPhams.Any(v => v.SoLuong > 0 && v.TrangThai == "Còn hàng" && v.Gia < x.GiaGoc.Value))
-                .OrderByDescending(x => (x.GiaGoc!.Value - x.BienTheSanPhams.Where(v => v.SoLuong > 0 && v.TrangThai == "Còn hàng").Min(v => v.Gia)) / x.GiaGoc!.Value)
-                .ThenByDescending(x => x.MaSanPham)
-                .Select(x => x.MaSanPham)
-                .Take(5)
-                .ToListAsync();
-
-            if (flashSaleIds.Count < 5)
+            var flashSaleIds = new List<int>();
+            long tFlashSale = 0;
+            if (needFlashSale)
             {
-                var extraFlash = await availableQuery
-                    .Where(x => !flashSaleIds.Contains(x.MaSanPham))
-                    .OrderBy(x => x.BienTheSanPhams.Where(v => v.SoLuong > 0 && v.TrangThai == "Còn hàng").Min(v => v.Gia))
-                    .Select(x => x.MaSanPham)
-                    .Take(5 - flashSaleIds.Count)
-                    .ToListAsync();
-                flashSaleIds.AddRange(extraFlash);
-            }
-            var tFlashSale = stepTimer.ElapsedMilliseconds;
-
-            // 2. Sản phẩm nổi bật: 8 sản phẩm (2 hàng x 4 cột) có lượt bán / đánh giá cao, loại trừ các ID ở Flash Sale.
-            stepTimer.Restart();
-            var featuredQuery = availableQuery.Where(x => !flashSaleIds.Contains(x.MaSanPham));
-
-            var sanPhamNoiBatIds = await featuredQuery
-                .OrderByDescending(x =>
-                    x.BienTheSanPhams.SelectMany(v => v.ChiTietDonHangs).Count() * 5 +
-                    x.DanhGiaSanPhams.Count(r => r.TrangThai == true) * 3 +
-                    x.BienTheSanPhams.Sum(v => v.SoLuong))
-                .ThenByDescending(x => x.MaSanPham)
-                .Select(x => x.MaSanPham)
-                .Take(8)
-                .ToListAsync();
-
-            if (sanPhamNoiBatIds.Count < 8)
-            {
-                var extraFeatured = await availableQuery
-                    .Where(x => !sanPhamNoiBatIds.Contains(x.MaSanPham) && !flashSaleIds.Contains(x.MaSanPham))
-                    .OrderByDescending(x => x.BienTheSanPhams.Sum(v => v.SoLuong))
+                // 1. Flash Sale: Lấy tối đa 5 sản phẩm đang giảm giá sâu nhất (GiaGoc > GiaBan)
+                stepTimer.Restart();
+                flashSaleIds = await availableQuery
+                    .Where(x => x.GiaGoc.HasValue && x.GiaGoc.Value > 0 &&
+                                x.BienTheSanPhams.Any(v => v.SoLuong > 0 && v.TrangThai == "Còn hàng" && v.Gia < x.GiaGoc.Value))
+                    .OrderByDescending(x => (x.GiaGoc!.Value - x.BienTheSanPhams.Where(v => v.SoLuong > 0 && v.TrangThai == "Còn hàng").Min(v => v.Gia)) / x.GiaGoc!.Value)
                     .ThenByDescending(x => x.MaSanPham)
                     .Select(x => x.MaSanPham)
-                    .Take(8 - sanPhamNoiBatIds.Count)
+                    .Take(5)
                     .ToListAsync();
-                sanPhamNoiBatIds.AddRange(extraFeatured);
+
+                if (flashSaleIds.Count < 5)
+                {
+                    var extraFlash = await availableQuery
+                        .Where(x => !flashSaleIds.Contains(x.MaSanPham))
+                        .OrderBy(x => x.BienTheSanPhams.Where(v => v.SoLuong > 0 && v.TrangThai == "Còn hàng").Min(v => v.Gia))
+                        .Select(x => x.MaSanPham)
+                        .Take(5 - flashSaleIds.Count)
+                        .ToListAsync();
+                    flashSaleIds.AddRange(extraFlash);
+                }
+                tFlashSale = stepTimer.ElapsedMilliseconds;
             }
-            var tFeatured = stepTimer.ElapsedMilliseconds;
 
-            // 3. Best Choice: Tối đa 6 sản phẩm
-            stepTimer.Restart();
-            var excludeForBestChoice = flashSaleIds.Concat(sanPhamNoiBatIds).Distinct().ToList();
-            var bestChoiceQuery = availableQuery.Where(x => !excludeForBestChoice.Contains(x.MaSanPham));
-
-            var bestChoiceIds = await bestChoiceQuery
-                .OrderByDescending(x => x.DanhGiaSanPhams.Count(r => r.TrangThai == true))
-                .ThenByDescending(x => x.BienTheSanPhams.Sum(v => v.SoLuong))
-                .ThenByDescending(x => x.MaSanPham)
-                .Select(x => x.MaSanPham)
-                .Take(6)
-                .ToListAsync();
-
-            if (bestChoiceIds.Count < 6)
+            var sanPhamNoiBatIds = new List<int>();
+            long tFeatured = 0;
+            if (needFeatured)
             {
-                var extraBestChoice = await availableQuery
-                    .Where(x => !bestChoiceIds.Contains(x.MaSanPham) && !excludeForBestChoice.Contains(x.MaSanPham))
-                    .OrderByDescending(x => x.MaSanPham)
+                // 2. Sản phẩm nổi bật: 8 sản phẩm (2 hàng x 4 cột) có lượt bán / đánh giá cao, loại trừ các ID ở Flash Sale.
+                stepTimer.Restart();
+                var featuredQuery = availableQuery.Where(x => !flashSaleIds.Contains(x.MaSanPham));
+
+                sanPhamNoiBatIds = await featuredQuery
+                    .OrderByDescending(x =>
+                        x.BienTheSanPhams.SelectMany(v => v.ChiTietDonHangs).Count() * 5 +
+                        x.DanhGiaSanPhams.Count(r => r.TrangThai == true) * 3 +
+                        x.BienTheSanPhams.Sum(v => v.SoLuong))
+                    .ThenByDescending(x => x.MaSanPham)
                     .Select(x => x.MaSanPham)
-                    .Take(6 - bestChoiceIds.Count)
+                    .Take(8)
                     .ToListAsync();
-                bestChoiceIds.AddRange(extraBestChoice);
+
+                if (sanPhamNoiBatIds.Count < 8)
+                {
+                    var extraFeatured = await availableQuery
+                        .Where(x => !sanPhamNoiBatIds.Contains(x.MaSanPham) && !flashSaleIds.Contains(x.MaSanPham))
+                        .OrderByDescending(x => x.BienTheSanPhams.Sum(v => v.SoLuong))
+                        .ThenByDescending(x => x.MaSanPham)
+                        .Select(x => x.MaSanPham)
+                        .Take(8 - sanPhamNoiBatIds.Count)
+                        .ToListAsync();
+                    sanPhamNoiBatIds.AddRange(extraFeatured);
+                }
+                tFeatured = stepTimer.ElapsedMilliseconds;
             }
-            var tBestChoice = stepTimer.ElapsedMilliseconds;
 
-            // 4. Sản phẩm mới về / Gợi ý: Lấy 8 sản phẩm (2 hàng x 4 cột), loại trừ ID đã hiển thị
-            stepTimer.Restart();
-            var alreadyShownIds = flashSaleIds
-                .Concat(sanPhamNoiBatIds)
-                .Concat(bestChoiceIds)
-                .Distinct()
-                .ToList();
+            // 3. Best Choice & Sản phẩm mới chỉ tải khi cần thiết
+            var bestChoiceIds = new List<int>();
+            var sanPhamMoiIds = new List<int>();
+            long tBestChoice = 0;
+            long tNew = 0;
 
-            var sanPhamMoiIds = await availableQuery
-                .Where(x => !alreadyShownIds.Contains(x.MaSanPham))
-                .OrderByDescending(x => x.MaSanPham)
-                .Select(x => x.MaSanPham)
-                .Take(8)
-                .ToListAsync();
-
-            if (sanPhamMoiIds.Count < 8)
-            {
-                var extraNew = await availableQuery
-                    .Where(x => !sanPhamMoiIds.Contains(x.MaSanPham) && !flashSaleIds.Contains(x.MaSanPham) && !sanPhamNoiBatIds.Contains(x.MaSanPham))
-                    .OrderByDescending(x => x.MaSanPham)
-                    .Select(x => x.MaSanPham)
-                    .Take(8 - sanPhamMoiIds.Count)
-                    .ToListAsync();
-                sanPhamMoiIds.AddRange(extraNew);
-            }
-            var tNew = stepTimer.ElapsedMilliseconds;
-
-            // 5. Tải dữ liệu các sản phẩm
+            // 5. Tải chi tiết sản phẩm theo ID (projection tối ưu)
             stepTimer.Restart();
             var allProductIds = flashSaleIds
                 .Concat(sanPhamNoiBatIds)
@@ -392,14 +381,14 @@ namespace EMua.Controllers
 
             var tProducts = stepTimer.ElapsedMilliseconds;
 
-            // 6. Danh mục (từ IMemoryCache, tuần tự trên _db nếu cache miss) và thương hiệu
+            // 6. Danh mục (IMemoryCache) và thương hiệu
             stepTimer.Restart();
-            var danhMucs = await GetCachedCategoriesAsync();
+            var danhMucs = needCategories ? await GetCachedCategoriesAsync() : new List<DanhMucSanPham>();
 
-            var thuongHieus = await _db.ThuongHieus
+            var thuongHieus = needBrands ? await _db.ThuongHieus
                 .AsNoTracking()
                 .Where(x => x.TrangThai)
-                .ToListAsync();
+                .ToListAsync() : new List<ThuongHieu>();
             var tMeta = stepTimer.ElapsedMilliseconds;
 
             totalTimer.Stop();

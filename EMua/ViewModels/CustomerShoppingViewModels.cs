@@ -42,6 +42,10 @@ public class ProductDetailsViewModel
     public string? Specifications { get; set; }
     public string? Warranty { get; set; }
     public decimal AverageRating { get; set; }
+    public int TotalReviews { get; set; }
+    public int ReviewsWithImagesCount { get; set; }
+    public int PositiveRate { get; set; }
+    public Dictionary<int, int> StarCounts { get; set; } = new() { { 5, 0 }, { 4, 0 }, { 3, 0 }, { 2, 0 }, { 1, 0 } };
 
     public List<ProductVariantViewModel> Variants { get; set; } = [];
     public List<ProductReviewViewModel> Reviews { get; set; } = [];
@@ -56,12 +60,24 @@ public class ProductVariantViewModel
     public string? ImageUrl { get; set; }
 }
 
+public class ReviewImageItemViewModel
+{
+    public int ImageId { get; set; }
+    public string ImageUrl { get; set; } = string.Empty;
+    public string ThumbnailUrl { get; set; } = string.Empty;
+}
+
 public class ProductReviewViewModel
 {
+    public int ReviewId { get; set; }
     public string CustomerName { get; set; } = string.Empty;
     public int Rating { get; set; }
     public string? Comment { get; set; }
     public DateTime? CreatedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public string? VariantLabel { get; set; }
+    public bool IsVerifiedPurchase { get; set; } = true;
+    public List<ReviewImageItemViewModel> Images { get; set; } = [];
 }
 
 public class CartViewModel
@@ -124,6 +140,11 @@ public class OrderListItemViewModel
     public decimal Total { get; set; }
     public List<OrderItemSummaryViewModel> Items { get; set; } = new();
     public int ItemCount { get; internal set; }
+
+    public EMua.Services.ReviewEligibilityState ReviewState { get; set; } = EMua.Services.ReviewEligibilityState.NotEligible;
+    public string ReviewStatusLabel { get; set; } = string.Empty;
+    public string? ReviewRemainingText { get; set; }
+    public DateTime? ReviewDeadline { get; set; }
 }
 
 public class OrderItemSummaryViewModel
@@ -161,6 +182,27 @@ public class OrderDetailsViewModel
 
     public bool IsOrderReviewed { get; set; }
     public List<int> ReviewedProductIds { get; set; } = [];
+    public EMua.Services.ReviewEligibilityResult? OrderReviewEligibility { get; set; }
+    public Dictionary<int, ItemReviewInfoViewModel> ItemReviews { get; set; } = new();
+}
+
+public class ItemReviewInfoViewModel
+{
+    public int ProductId { get; set; }
+    public int OrderDetailId { get; set; }
+    public EMua.Services.ReviewEligibilityState State { get; set; }
+    public bool CanCreate { get; set; }
+    public bool CanEdit { get; set; }
+    public string StatusLabel { get; set; } = string.Empty;
+    public string ReasonMessage { get; set; } = string.Empty;
+    public string? RemainingText { get; set; }
+    public DateTime? ReviewDeadline { get; set; }
+    public int? ReviewId { get; set; }
+    public int? Rating { get; set; }
+    public string? Comment { get; set; }
+    public DateTime? ReviewedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public int ImageCount { get; set; }
 }
 
 public class OrderStatusViewModel
@@ -172,15 +214,28 @@ public class OrderStatusViewModel
 
 public class ReviewCreateViewModel
 {
+    public int ReviewId { get; set; }
+    public bool IsEditMode { get; set; }
     public int ProductId { get; set; }
     public int OrderId { get; set; }
+    public int OrderDetailId { get; set; }
 
-    [Range(1, 5, ErrorMessage = "Mức đánh giá phải từ 1 đến 5 sao.")]
+    public string? ProductName { get; set; }
+    public string? VariantLabel { get; set; }
+    public string? ProductImageUrl { get; set; }
+    public DateTime? ReviewDeadline { get; set; }
+    public string? RemainingText { get; set; }
+
+    [Range(1, 5, ErrorMessage = "Vui lòng chọn mức đánh giá từ 1 đến 5 sao.")]
     public int Rating { get; set; }
 
     [Required(ErrorMessage = "Vui lòng nhập nhận xét.")]
-    [StringLength(255, ErrorMessage = "Nhận xét không được vượt quá 255 ký tự.")]
+    [MinLength(10, ErrorMessage = "Nhận xét cần tối thiểu 10 ký tự để đảm bảo chất lượng.")]
+    [StringLength(1000, ErrorMessage = "Nhận xét không được vượt quá 1.000 ký tự.")]
     public string Comment { get; set; } = string.Empty;
+
+    public List<ReviewImageItemViewModel> ExistingImages { get; set; } = [];
+    public List<int> RemovedImageIds { get; set; } = [];
 }
 
 public class CheckoutSuccessViewModel

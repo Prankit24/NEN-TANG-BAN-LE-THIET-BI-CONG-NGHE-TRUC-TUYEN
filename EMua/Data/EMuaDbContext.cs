@@ -24,6 +24,7 @@ public partial class EMuaDbContext : DbContext
     public virtual DbSet<ChiTietGioHang> ChiTietGioHangs { get; set; }
     public virtual DbSet<CuocHoiThoaiAi> CuocHoiThoaiAis { get; set; }
     public virtual DbSet<DanhGiaSanPham> DanhGiaSanPhams { get; set; }
+    public virtual DbSet<HinhAnhDanhGia> HinhAnhDanhGias { get; set; }
     public virtual DbSet<LichSuKiemDuyetDanhGia> LichSuKiemDuyetDanhGias { get; set; }
     public virtual DbSet<DanhMucSanPham> DanhMucSanPhams { get; set; }
     public virtual DbSet<DonHang> DonHangs { get; set; }
@@ -126,16 +127,28 @@ public partial class EMuaDbContext : DbContext
                 .HasName("PK__DanhGiaS__AA9515BFCBF70C5B");
 
             entity.HasIndex(
-                    e => new { e.MaNguoiDung, e.MaSanPham },
-                    "UQ_DanhGia_User_Product")
+                    e => e.MaChiTietDonHang,
+                    "UQ_DanhGia_OrderDetail")
                 .IsUnique()
-                .HasFilter("manguoidung IS NOT NULL AND masanpham IS NOT NULL");
+                .HasFilter("machitietdonhang IS NOT NULL");
+
+            entity.Property(e => e.BinhLuan)
+                .HasMaxLength(1000);
 
             entity.Property(e => e.NgayDanhGia)
                 .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
+            entity.Property(e => e.NgayChinhSua)
+                .HasColumnType("timestamp without time zone");
+
             entity.Property(e => e.TrangThai)
                 .HasDefaultValue(true);
+
+            entity.HasOne(d => d.MaChiTietDonHangNavigation)
+                .WithMany(p => p.DanhGiaSanPhams)
+                .HasForeignKey(d => d.MaChiTietDonHang)
+                .OnDelete(DeleteBehavior.SetNull)
+                .HasConstraintName("FK_DanhGia_ChiTietDonHang");
 
             entity.HasOne(d => d.MaDonHangNavigation)
                 .WithMany(p => p.DanhGiaSanPhams)
@@ -502,6 +515,32 @@ public partial class EMuaDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(d => d.MaBienThe)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ── HinhAnhDanhGia ───────────────────────────────────────────────────
+        modelBuilder.Entity<HinhAnhDanhGia>(entity =>
+        {
+            entity.HasKey(e => e.MaHinhAnh);
+
+            entity.Property(e => e.DuongDanAnh)
+                .IsRequired()
+                .HasMaxLength(500);
+
+            entity.Property(e => e.ThumbnailUrl)
+                .HasMaxLength(500);
+
+            entity.Property(e => e.StorageKey)
+                .HasMaxLength(300);
+
+            entity.Property(e => e.NgayTao)
+                .HasColumnType("timestamp without time zone")
+                .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+            entity.HasOne(d => d.MaDanhGiaNavigation)
+                .WithMany(p => p.HinhAnhDanhGias)
+                .HasForeignKey(d => d.MaDanhGia)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_HinhAnhDanhGia_DanhGia");
         });
 
         // ── LichSuKiemDuyetDanhGia ────────────────────────────────────────────

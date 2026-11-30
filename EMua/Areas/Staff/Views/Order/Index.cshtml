@@ -28,7 +28,7 @@
     int completedCount = ViewBag.CompletedCount ?? 0;
     string timeRange = ViewBag.TimeRange as string ?? "all";
     string sort = ViewBag.Sort as string ?? "priority";
-
+    var currentArea = ViewContext.RouteData.Values["area"]?.ToString() ?? "Staff";
     bool hasFilter = !string.IsNullOrWhiteSpace(search) || (selected != "all" && !string.IsNullOrWhiteSpace(selected)) || timeRange != "all" || sort != "priority";
 }
 
@@ -462,6 +462,24 @@
             <button type="submit" class="btn btn-primary">
                 <i class="bi bi-search"></i> Tìm kiếm
             </button>
+            <div class="btn-group">
+                <button type="button" class="btn btn-outline-success dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" title="Tùy chọn xuất và in danh sách">
+                    <i class="bi bi-download"></i> Xuất / In
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 13px;">
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center gap-2" asp-area="@currentArea" asp-controller="Order" asp-action="ExportExcel" asp-route-q="@search" asp-route-status="@selected" asp-route-timeRange="@timeRange">
+                            <i class="bi bi-file-earmark-excel text-success"></i> Xuất file Excel (.xlsx)
+                        </a>
+                    </li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <a class="dropdown-item d-flex align-items-center gap-2" href="javascript:void(0)" onclick="window.print()">
+                            <i class="bi bi-printer text-secondary"></i> In / Lưu PDF qua trình duyệt
+                        </a>
+                    </li>
+                </ul>
+            </div>
             @if (hasFilter)
             {
                 <a asp-action="Index" class="btn btn-outline-secondary" title="Xóa bộ lọc">

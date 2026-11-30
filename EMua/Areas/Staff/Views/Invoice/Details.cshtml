@@ -211,7 +211,7 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @if (hasSnapshot)
+                            @if (hasSnapshot && Model.ChiTietHoaDons != null)
                             {
                                 int idx = 1;
                                 @foreach (var item in Model.ChiTietHoaDons)

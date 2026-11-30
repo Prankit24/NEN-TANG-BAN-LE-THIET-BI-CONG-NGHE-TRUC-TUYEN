@@ -515,3 +515,128 @@ body.emua-admin .admin-header {
         border: 1px solid var(--emua-border-light) !important;
     }
 }
+
+/* ==========================================================================
+   6. EMUA STANDARDIZED EMPTY STATES & ACCESSIBILITY TOKENS (2026 UI/UX)
+   ========================================================================== */
+.emua-empty-state {
+    padding: 48px 24px;
+    text-align: center;
+    background: #FFFFFF;
+    border-radius: var(--emua-radius-md);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+
+.emua-empty-icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: var(--emua-primary-light);
+    color: var(--emua-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    margin-bottom: 4px;
+}
+
+.emua-empty-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--emua-text);
+    margin: 0;
+}
+
+.emua-empty-desc {
+    font-size: 13.5px;
+    color: var(--emua-muted);
+    max-width: 380px;
+    margin: 0 auto;
+    line-height: 1.5;
+}
+
+/* Standardized Pagination */
+.pagination {
+    gap: 4px;
+    margin-bottom: 0;
+}
+
+.page-item .page-link {
+    color: var(--emua-text);
+    border: 1px solid var(--emua-border);
+    border-radius: var(--emua-radius-sm) !important;
+    font-size: 13px;
+    font-weight: 500;
+    min-width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 10px;
+    transition: all 0.15s ease;
+}
+
+.page-item .page-link:hover {
+    background-color: var(--emua-primary-light);
+    border-color: var(--emua-primary);
+    color: var(--emua-primary);
+}
+
+.page-item.active .page-link {
+    background-color: var(--emua-primary) !important;
+    border-color: var(--emua-primary) !important;
+    color: #FFFFFF !important;
+}
+
+.page-item.disabled .page-link {
+    background-color: #F8FAFC;
+    border-color: var(--emua-border-light);
+    color: #94A3B8;
+}
+
+/* Accessible Focus States */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+    outline: 2px solid var(--emua-primary) !important;
+    outline-offset: 2px !important;
+}
+
+/* Button Loading Spinner Utility */
+.btn.is-loading {
+    position: relative;
+    pointer-events: none;
+    opacity: 0.8;
+}
+
+.btn.is-loading::after {
+    content: "";
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    margin-left: 8px;
+    vertical-align: middle;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: emua-spin 0.6s linear infinite;
+}
+
+@keyframes emua-spin {
+    to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+

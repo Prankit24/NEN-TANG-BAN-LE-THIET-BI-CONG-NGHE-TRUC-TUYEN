@@ -172,7 +172,17 @@
     }
 
     const EmuaNotify = {
-        show: function (options) {
+        show: function (options, legacyType) {
+            // Overload handling: if first param is string message (e.g. EmuaNotify.show("Thành công", "success"))
+            if (typeof options === 'string') {
+                options = {
+                    message: options,
+                    type: legacyType || 'info'
+                };
+            } else if (!options || typeof options !== 'object') {
+                return;
+            }
+
             const type = (options.type || 'info').toLowerCase();
             const message = options.message || '';
             const title = options.title || TITLES[type] || 'Thông báo';

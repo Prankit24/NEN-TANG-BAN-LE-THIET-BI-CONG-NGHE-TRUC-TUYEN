@@ -154,7 +154,7 @@
             <h1>@(Model?.Name ?? "Sản phẩm")</h1>
             <div class="rating">
                 @((Model?.AverageRating ?? 0m).ToString("0.0")) <span>★★★★★</span>
-                <small>(@reviews.Count đánh giá)</small>
+                <small>(@(Model?.TotalReviews ?? reviews.Count) đánh giá)</small>
             </div>
 
             <div class="detail-price" id="displayPrice">@((Model?.Price ?? 0m).ToString("N0")) đ</div>
@@ -285,34 +285,366 @@
         </div>
     </div>
 
-    <section class="reviews-section">
-        <div class="section-heading">
+    <section class="reviews-section" id="productReviewsSection" data-product-id="@(Model?.ProductId ?? 0)">
+        <div class="section-heading d-flex flex-wrap justify-content-between align-items-end gap-2">
             <div>
                 <span class="eyebrow">CUSTOMER VOICE</span>
                 <h2>Đánh giá sản phẩm</h2>
             </div>
+            @if ((Model?.TotalReviews ?? 0) > 0)
+            {
+                <div class="small text-muted">
+                    <i class="bi bi-hand-thumbs-up-fill text-success me-1"></i>
+                    <strong>@(Model?.PositiveRate ?? 0)%</strong> khách hàng hài lòng (4–5 sao)
+                </div>
+            }
         </div>
 
-        @if (reviews.Count == 0)
+        @if ((Model?.TotalReviews ?? 0) == 0)
         {
             <p class="muted">Chưa có đánh giá cho sản phẩm này.</p>
         }
         else
         {
-            foreach (var review in reviews)
+            var totalRev = Model!.TotalReviews;
+            var starMap = Model.StarCounts ?? new Dictionary<int, int>();
+
+            <!-- Tổng quan điểm đánh giá & phân bố sao -->
+            <div class="row g-3 p-3 mb-3 bg-light rounded-3 border align-items-center">
+                <div class="col-md-4 text-center border-end-md">
+                    <div class="display-6 fw-bold text-dark">@Model.AverageRating.ToString("0.0")<span class="fs-6 text-muted">/5</span></div>
+                    <div class="text-warning fs-5 mb-1">★★★★★</div>
+                    <div class="small text-muted">@totalRev đánh giá hợp lệ</div>
+                </div>
+                <div class="col-md-8">
+                    @for (int s = 5; s >= 1; s--)
+                    {
+                        var cnt = starMap.TryGetValue(s, out var c) ? c : 0;
+                        var pct = totalRev > 0 ? (int)Math.Round(cnt * 100.0 / totalRev) : 0;
+                        <div class="d-flex align-items-center gap-2 mb-1 small">
+                            <span style="width: 42px;" class="fw-semibold">@s sao</span>
+                            <div class="progress flex-grow-1" style="height: 8px;">
+                                <div class="progress-bar bg-warning" role="progressbar" style="width: @pct%;" aria-valuenow="@pct" aria-valuemin="0" aria-valuemax="100"></div>
+                            </div>
+                            <span style="width: 36px;" class="text-end text-muted">@cnt</span>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Thanh lọc & sắp xếp -->
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div class="d-flex flex-wrap gap-2" id="reviewStarFilters" role="group" aria-label="Lọc theo số sao">
+                    <button type="button" class="btn btn-sm btn-dark rounded-pill rev-filter-btn active" data-rating="" data-has-images="">Tất cả (@totalRev)</button>
+                    @for (int s = 5; s >= 1; s--)
+                    {
+                        var cnt = starMap.TryGetValue(s, out var c) ? c : 0;
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill rev-filter-btn" data-rating="@s" data-has-images="">
+                            @s sao (@cnt)
+                        </button>
+                    }
+                    @if ((Model.ReviewsWithImagesCount) > 0)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-primary rounded-pill rev-filter-btn" data-rating="" data-has-images="true">
+                            <i class="bi bi-images me-1"></i>Có ảnh (@Model.ReviewsWithImagesCount)
+                        </button>
+                    }
+                </div>
+
+                <select id="reviewSortSelect" class="form-select form-select-sm" style="width: auto; min-width: 165px;" aria-label="Sắp xếp đánh giá">
+                    <option value="newest">Mới nhất</option>
+                    <option value="oldest">Cũ nhất</option>
+                    <option value="highest">Điểm cao nhất</option>
+                    <option value="lowest">Điểm thấp nhất</option>
+                </select>
+            </div>
+
+            <div id="productReviewList">
+                @foreach (var review in reviews)
+                {
+                    var safeRating = Math.Clamp(review.Rating, 1, 5);
+                    <article class="review-item">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                            <div class="d-flex align-items-center flex-wrap gap-2">
+                                <strong>@(string.IsNullOrWhiteSpace(review.CustomerName) ? "Khách hàng EMUA" : review.CustomerName)</strong>
+                                <span class="review-stars">@(new string('★', safeRating))@(new string('☆', 5 - safeRating))</span>
+                                @if (review.IsVerifiedPurchase)
+                                {
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 11px;">
+                                        <i class="bi bi-patch-check-fill me-1"></i>Đã mua hàng tại EMUA
+                                    </span>
+                                }
+                            </div>
+                            <small class="text-muted">
+                                @(review.CreatedAt?.ToString("dd/MM/yyyy") ?? "")
+                                @if (review.UpdatedAt.HasValue)
+                                {
+                                    <span class="ms-1 text-secondary">(đã chỉnh sửa)</span>
+                                }
+                            </small>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(review.VariantLabel))
+                        {
+                            <div class="small text-muted mb-1">Phân loại: @review.VariantLabel</div>
+                        }
+                        <p class="mb-1">@review.Comment</p>
+                        @if (review.Images.Count > 0)
+                        {
+                            <div class="review-image-strip" data-images="@System.Text.Json.JsonSerializer.Serialize(review.Images.Select(i => i.ImageUrl))">
+                                @foreach (var img in review.Images)
+                                {
+                                    <img src="@img.ThumbnailUrl" alt="Ảnh đánh giá"
+                                         class="review-thumb" loading="lazy"
+                                         onerror="this.onerror=null;this.src='/images/no-image.webp';" />
+                                }
+                            </div>
+                        }
+                    </article>
+                }
+            </div>
+
+            @if (totalRev > reviews.Count)
             {
-                var safeRating = Math.Clamp(review.Rating, 1, 5);
-                <article class="review-item">
-                    <div>
-                        <strong>@(string.IsNullOrWhiteSpace(review.CustomerName) ? "Khách hàng" : review.CustomerName)</strong>
-                        <span class="review-stars">@("★".PadRight(safeRating, '★'))</span>
-                    </div>
-                    <p>@review.Comment</p>
-                    <small>@(review.CreatedAt?.ToString("dd/MM/yyyy") ?? "")</small>
-                </article>
+                <div class="text-center mt-3" id="reviewLoadMoreWrap">
+                    <button type="button" id="btnLoadMoreReviews" class="btn btn-outline-primary btn-sm rounded-pill px-4">
+                        Xem thêm đánh giá
+                    </button>
+                </div>
             }
         }
+
+        <!-- Lightbox Modal -->
+        <div id="reviewLightbox" role="dialog" aria-modal="true" aria-label="Xem ảnh đánh giá">
+            <button id="lightboxClose" type="button" aria-label="Đóng">&times;</button>
+            <div class="lightbox-inner">
+                <button id="lightboxPrev" type="button" class="lightbox-btn" aria-label="Ảnh trước">&#10094;</button>
+                <img id="lightboxImg" src="" alt="Ảnh đánh giá" />
+                <button id="lightboxNext" type="button" class="lightbox-btn" aria-label="Ảnh kế tiếp">&#10095;</button>
+            </div>
+            <div id="lightboxCounter"></div>
+        </div>
     </section>
+
+    <script>
+        (function () {
+            const section = document.getElementById('productReviewsSection');
+            if (!section) return;
+
+            const productId = section.getAttribute('data-product-id');
+            const listEl = document.getElementById('productReviewList');
+            const sortSelect = document.getElementById('reviewSortSelect');
+            const filterBtns = document.querySelectorAll('.rev-filter-btn');
+            const loadMoreWrap = document.getElementById('reviewLoadMoreWrap');
+            const loadMoreBtn = document.getElementById('btnLoadMoreReviews');
+
+            if (!listEl) return;
+
+            let activeRating = '';
+            let activeHasImages = '';
+            let activeSort = 'newest';
+            let currentPage = 1;
+            let abortCtrl = null;
+
+            // ===================== LIGHTBOX =====================
+            let lightboxImages = [];
+            let lightboxIndex = 0;
+
+            function openLightbox(images, startIdx) {
+                lightboxImages = images;
+                lightboxIndex = startIdx;
+                renderLightbox();
+                lbOverlay.classList.add('active');
+                document.body.style.overflow = 'hidden';
+            }
+
+            function closeLightbox() {
+                lbOverlay.classList.remove('active');
+                document.body.style.overflow = '';
+            }
+
+            const lbOverlay = document.getElementById('reviewLightbox');
+            const lbImg = document.getElementById('lightboxImg');
+            const lbPrev = document.getElementById('lightboxPrev');
+            const lbNext = document.getElementById('lightboxNext');
+            const lbClose = document.getElementById('lightboxClose');
+            const lbCounter = document.getElementById('lightboxCounter');
+
+            function renderLightbox() {
+                if (!lbImg || lightboxImages.length === 0) return;
+                lbImg.src = lightboxImages[lightboxIndex];
+                lbImg.alt = `Ảnh đánh giá ${lightboxIndex + 1}/${lightboxImages.length}`;
+                if (lbCounter) lbCounter.textContent = `${lightboxIndex + 1} / ${lightboxImages.length}`;
+                if (lbPrev) lbPrev.style.display = lightboxImages.length <= 1 ? 'none' : '';
+                if (lbNext) lbNext.style.display = lightboxImages.length <= 1 ? 'none' : '';
+            }
+
+            if (lbClose) lbClose.addEventListener('click', closeLightbox);
+            if (lbOverlay) {
+                lbOverlay.addEventListener('click', function (e) {
+                    if (e.target === lbOverlay) closeLightbox();
+                });
+            }
+            if (lbPrev) lbPrev.addEventListener('click', function () {
+                lightboxIndex = (lightboxIndex - 1 + lightboxImages.length) % lightboxImages.length;
+                renderLightbox();
+            });
+            if (lbNext) lbNext.addEventListener('click', function () {
+                lightboxIndex = (lightboxIndex + 1) % lightboxImages.length;
+                renderLightbox();
+            });
+
+            document.addEventListener('keydown', function (e) {
+                if (!lbOverlay?.classList.contains('active')) return;
+                if (e.key === 'Escape') closeLightbox();
+                if (e.key === 'ArrowLeft' && lbPrev) lbPrev.click();
+                if (e.key === 'ArrowRight' && lbNext) lbNext.click();
+            });
+
+            // Touch swipe
+            let touchStartX = 0;
+            if (lbOverlay) {
+                lbOverlay.addEventListener('touchstart', e => { touchStartX = e.changedTouches[0].screenX; }, { passive: true });
+                lbOverlay.addEventListener('touchend', e => {
+                    const dx = e.changedTouches[0].screenX - touchStartX;
+                    if (Math.abs(dx) > 50) {
+                        if (dx < 0 && lbNext) lbNext.click();
+                        else if (dx > 0 && lbPrev) lbPrev.click();
+                    }
+                }, { passive: true });
+            }
+
+            // Delegate clicks on .review-thumb (server-rendered + AJAX)
+            listEl.addEventListener('click', function (e) {
+                const thumb = e.target.closest('.review-thumb');
+                if (!thumb) return;
+                const strip = thumb.closest('.review-image-strip');
+                if (!strip) return;
+                const imgs = JSON.parse(strip.dataset.images || '[]');
+                const idx = Array.from(strip.querySelectorAll('.review-thumb')).indexOf(thumb);
+                openLightbox(imgs, Math.max(0, idx));
+            });
+
+            // ===================== HELPERS =====================
+            function escapeHtml(str) {
+                if (!str) return '';
+                return str.replace(/[&<>"']/g, function (m) {
+                    return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m];
+                });
+            }
+
+            function renderImageStrip(images) {
+                if (!images || images.length === 0) return '';
+                const escaped = JSON.stringify(images.map(i => i.imageUrl));
+                const thumbs = images.map(img =>
+                    `<img src="${escapeHtml(img.thumbnailUrl || img.imageUrl)}" alt="Ảnh đánh giá"
+                         class="review-thumb" loading="lazy"
+                         onerror="this.onerror=null;this.src='/images/no-image.webp';" />`
+                ).join('');
+                return `<div class="review-image-strip" data-images='${escaped}'>${thumbs}</div>`;
+            }
+
+            function renderReviewHtml(r) {
+                const stars = '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating);
+                const verifiedBadge = r.isVerifiedPurchase
+                    ? '<span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 11px;"><i class="bi bi-patch-check-fill me-1"></i>Đã mua hàng tại EMUA</span>'
+                    : '';
+                const variantLine = r.variantLabel
+                    ? `<div class="small text-muted mb-1">Phân loại: ${escapeHtml(r.variantLabel)}</div>`
+                    : '';
+                const editedBadge = r.updatedAt
+                    ? ` <span class="text-secondary small">(đã chỉnh sửa)</span>`
+                    : '';
+                const imgStrip = renderImageStrip(r.images || []);
+
+                return `
+                    <article class="review-item">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                            <div class="d-flex align-items-center flex-wrap gap-2">
+                                <strong>${escapeHtml(r.customerName)}</strong>
+                                <span class="review-stars">${stars}</span>
+                                ${verifiedBadge}
+                            </div>
+                            <small class="text-muted">${escapeHtml(r.createdAt)}${editedBadge}</small>
+                        </div>
+                        ${variantLine}
+                        <p class="mb-1">${escapeHtml(r.comment)}</p>
+                        ${imgStrip}
+                    </article>`;
+            }
+
+            async function fetchReviews(append) {
+                if (abortCtrl) abortCtrl.abort();
+                abortCtrl = new AbortController();
+
+                const params = new URLSearchParams({
+                    productId: productId,
+                    sort: activeSort,
+                    page: String(currentPage),
+                    pageSize: '5'
+                });
+                if (activeRating) params.set('rating', activeRating);
+                if (activeHasImages === 'true') params.set('hasImages', 'true');
+
+                try {
+                    if (loadMoreBtn) loadMoreBtn.disabled = true;
+                    const res = await fetch('/Product/GetReviews?' + params.toString(), { signal: abortCtrl.signal });
+                    const data = await res.json();
+                    if (!data.success) return;
+
+                    const html = (data.reviews || []).map(renderReviewHtml).join('');
+                    if (append) {
+                        listEl.insertAdjacentHTML('beforeend', html);
+                    } else {
+                        listEl.innerHTML = html || '<p class="muted py-2">Không có đánh giá nào phù hợp bộ lọc này.</p>';
+                    }
+
+                    if (loadMoreWrap) {
+                        loadMoreWrap.style.display = data.hasMore ? '' : 'none';
+                    }
+                } catch (err) {
+                    if (err.name !== 'AbortError' && window.EmuaNotify) {
+                        EmuaNotify.error('Không thể tải danh sách đánh giá.');
+                    }
+                } finally {
+                    if (loadMoreBtn) loadMoreBtn.disabled = false;
+                }
+            }
+
+            filterBtns.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    filterBtns.forEach(b => {
+                        b.classList.remove('active', 'btn-dark', 'btn-primary');
+                        b.classList.add('btn-outline-secondary');
+                        if (b.dataset.hasImages === 'true') {
+                            b.classList.remove('btn-outline-secondary');
+                            b.classList.add('btn-outline-primary');
+                        }
+                    });
+                    this.classList.remove('btn-outline-secondary', 'btn-outline-primary');
+                    this.classList.add('active', 'btn-dark');
+                    activeRating = this.getAttribute('data-rating') || '';
+                    activeHasImages = this.getAttribute('data-has-images') || '';
+                    currentPage = 1;
+                    fetchReviews(false);
+                });
+            });
+
+            if (sortSelect) {
+                sortSelect.addEventListener('change', function () {
+                    activeSort = this.value || 'newest';
+                    currentPage = 1;
+                    fetchReviews(false);
+                });
+            }
+
+            if (loadMoreBtn) {
+                loadMoreBtn.addEventListener('click', function () {
+                    currentPage++;
+                    fetchReviews(true);
+                });
+            }
+        }());
+    </script>
 </div>
 
 

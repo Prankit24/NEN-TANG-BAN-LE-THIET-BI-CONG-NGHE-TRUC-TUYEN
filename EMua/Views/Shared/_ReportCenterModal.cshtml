@@ -1,0 +1,430 @@
+@* Modal Trung tâm xuất báo cáo động dùng chung cho Admin và Staff *@
+@{
+    var isCurrentAdmin = User.IsInRole("Admin") || User.IsInRole("Quản trị viên") || User.IsInRole("QuanTriVien");
+    var areaName = ViewContext.RouteData.Values["area"]?.ToString() ?? (isCurrentAdmin ? "Admin" : "Staff");
+    var now = EMua.Services.OrderRules.VietnamNow();
+}
+
+<div class="modal fade" id="reportCenterModal" tabindex="-1" aria-labelledby="reportCenterModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header bg-light border-bottom py-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="d-inline-flex align-items-center justify-content-center bg-primary text-white rounded p-2" style="width: 34px; height: 34px;">
+                        <i class="bi bi-file-earmark-bar-graph"></i>
+                    </span>
+                    <div>
+                        <h5 class="modal-title fs-6 fw-bold mb-0" id="reportCenterModalLabel">Trung tâm xuất báo cáo EMUA</h5>
+                        <small class="text-muted">Hệ thống báo cáo chuẩn hóa theo phân nhóm nghiệp vụ, kỳ thống kê và định dạng xuất</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+
+            <div class="modal-body p-4">
+                <form id="reportCenterForm" onsubmit="return false;">
+                    <!-- 1. CHỌN NHÓM VÀ LOẠI BÁO CÁO -->
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-5">
+                            <label class="form-label fw-semibold small text-uppercase text-muted">1. Nhóm báo cáo</label>
+                            <select class="form-select" id="rcReportGroup" onchange="onReportGroupChanged()">
+                                <option value="business" selected>Kinh doanh</option>
+                                <option value="inventory">Kho hàng</option>
+                                <option value="transaction">Giao dịch</option>
+                                @if (isCurrentAdmin)
+                                {
+                                    <option value="operation">Vận hành cửa hàng</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-7">
+                            <label class="form-label fw-semibold small text-uppercase text-muted">Loại báo cáo</label>
+                            <select class="form-select" id="rcReportType" onchange="onReportTypeChanged()">
+                                <!-- Dynamic Options populated by JS -->
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 2. CHỌN KỲ BÁO CÁO (Ẩn khi chọn Tồn kho hiện tại hoặc Cảnh báo tồn) -->
+                    <div class="row g-2 mb-3" id="rcPeriodSection">
+                        <div class="col-md-4">
+                            <label class="form-label fw-semibold small text-uppercase text-muted">2. Kỳ báo cáo</label>
+                            <select class="form-select" id="rcPeriodType" onchange="onPeriodTypeChanged()">
+                                <option value="this_month" selected>Tháng này</option>
+                                <option value="last_month">Tháng trước</option>
+                                <option value="month">Chọn tháng cụ thể</option>
+                                <option value="quarter">Chọn quý cụ thể</option>
+                                <option value="year">Chọn cả năm</option>
+                                <option value="today">Hôm nay</option>
+                                <option value="yesterday">Hôm qua</option>
+                                <option value="this_week">Tuần này</option>
+                                <option value="last_week">Tuần trước</option>
+                                <option value="custom">Khoảng ngày tùy chọn</option>
+                            </select>
+                        </div>
+
+                        <!-- Bộ chọn tháng / năm -->
+                        <div class="col-md-4" id="rcMonthBox" style="display: none;">
+                            <label class="form-label fw-semibold small text-uppercase text-muted">Tháng</label>
+                            <select class="form-select" id="rcMonth">
+                                @for (int m = 1; m <= 12; m++)
+                                {
+                                    <option value="@m" selected="@(m == now.Month)">Tháng @m</option>
+                                }
+                            </select>
+                        </div>
+
+                        <!-- Bộ chọn quý / năm -->
+                        <div class="col-md-4" id="rcQuarterBox" style="display: none;">
+                            <label class="form-label fw-semibold small text-uppercase text-muted">Quý</label>
+                            <select class="form-select" id="rcQuarter">
+                                <option value="1">Quý I (Tháng 1 - 3)</option>
+                                <option value="2">Quý II (Tháng 4 - 6)</option>
+                                <option value="3">Quý III (Tháng 7 - 9)</option>
+                                <option value="4">Quý IV (Tháng 10 - 12)</option>
+                            </select>
+                        </div>
+
+                        <!-- Năm dùng chung -->
+                        <div class="col-md-4" id="rcYearBox" style="display: none;">
+                            <label class="form-label fw-semibold small text-uppercase text-muted">Năm</label>
+                            <select class="form-select" id="rcYear">
+                                @for (int y = now.Year - 4; y <= now.Year + 1; y++)
+                                {
+                                    <option value="@y" selected="@(y == now.Year)">Năm @y</option>
+                                }
+                            </select>
+                        </div>
+
+                        <!-- Khoảng ngày tùy chọn -->
+                        <div class="col-md-4" id="rcCustomStartBox" style="display: none;">
+                            <label class="form-label fw-semibold small text-uppercase text-muted">Từ ngày</label>
+                            <input type="date" class="form-control" id="rcFromDate" value="@now.AddMonths(-1).ToString("yyyy-MM-dd")" />
+                        </div>
+                        <div class="col-md-4" id="rcCustomEndBox" style="display: none;">
+                            <label class="form-label fw-semibold small text-uppercase text-muted">Đến ngày</label>
+                            <input type="date" class="form-control" id="rcToDate" value="@now.ToString("yyyy-MM-dd")" />
+                        </div>
+                    </div>
+
+                    <!-- 3. BỘ LỌC ĐỘNG TƯƠNG ỨNG VỚI TỪNG BÁO CÁO -->
+                    <div class="row g-2 mb-3" id="rcFilterSection">
+                        <!-- Bộ lọc trạng thái tồn kho (Dành cho Inventory) -->
+                        <div class="col-md-6" id="rcStockFilterBox" style="display: none;">
+                            <label class="form-label fw-semibold small text-uppercase text-muted">Tình trạng kho hàng</label>
+                            <select class="form-select" id="rcStockStatus">
+                                <option value="all" selected>Tất cả sản phẩm</option>
+                                <option value="in">Còn hàng (> 10 chiếc)</option>
+                                <option value="low">Sắp hết hàng (1 - 10 chiếc)</option>
+                                <option value="out">Hết hàng (0 chiếc)</option>
+                            </select>
+                        </div>
+
+                        <!-- Bộ lọc trạng thái đơn (Dành cho Orders) -->
+                        <div class="col-md-6" id="rcOrderFilterBox" style="display: none;">
+                            <label class="form-label fw-semibold small text-uppercase text-muted">Trạng thái đơn hàng</label>
+                            <select class="form-select" id="rcOrderStatus">
+                                <option value="all" selected>Tất cả trạng thái</option>
+                                <option value="Chờ xử lý">Chờ xử lý</option>
+                                <option value="Đang giao hàng">Đang giao hàng</option>
+                                <option value="Đã hoàn thành">Đã hoàn thành (Giao thành công)</option>
+                                <option value="Đã hủy">Đã hủy</option>
+                            </select>
+                        </div>
+
+                        <!-- Bộ lọc số lượng hiển thị Top sản phẩm -->
+                        <div class="col-md-6" id="rcTopLimitBox" style="display: none;">
+                            <label class="form-label fw-semibold small text-uppercase text-muted">Số lượng Top mặt hàng</label>
+                            <select class="form-select" id="rcTopLimit">
+                                <option value="10">Top 10 sản phẩm</option>
+                                <option value="20" selected>Top 20 sản phẩm</option>
+                                <option value="50">Top 50 sản phẩm</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- 4. TÙY CHỌN NỘI DUNG VÀ ĐỊNH DẠNG XUẤT -->
+                    <div class="border-top pt-3 mt-3">
+                        <div class="row g-2 align-items-center">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold small text-uppercase text-muted mb-1">Tùy chọn hiển thị</label>
+                                <div class="d-flex gap-3">
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="rcIncSummary" checked>
+                                        <label class="form-check-label small" for="rcIncSummary">Bao gồm chỉ số KPI tổng hợp</label>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" id="rcIncDetails" checked>
+                                        <label class="form-check-label small" for="rcIncDetails">Bao gồm chi tiết dữ liệu</label>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-6 text-md-end">
+                                <button type="button" class="btn btn-outline-primary btn-sm" id="rcBtnPreview" onclick="executePreviewReport()">
+                                    <i class="bi bi-eye me-1"></i> Xem trước dữ liệu (Preview)
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 5. VÙNG HIỂN THỊ XEM TRƯỚC (PREVIEW AJAX) -->
+                    <div id="rcPreviewContainer" class="mt-4 border rounded p-3 bg-light" style="display: none;">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <div>
+                                <h6 class="fw-bold mb-0 text-primary" id="rcPreviewTitle">Tiêu đề báo cáo</h6>
+                                <small class="text-muted" id="rcPreviewSubtitle">Kỳ báo cáo...</small>
+                            </div>
+                            <span class="badge bg-secondary" id="rcPreviewBadge">0 bản ghi</span>
+                        </div>
+
+                        <!-- Cảnh báo giới hạn dữ liệu xem trước -->
+                        <div id="rcPreviewWarning" class="alert alert-info py-2 px-3 small mb-2" style="display: none;"></div>
+
+                        <!-- KPI summary cards -->
+                        <div class="row g-2 mb-3" id="rcPreviewKpis"></div>
+
+                        <!-- Bảng dữ liệu xem trước mẫu -->
+                        <div class="table-responsive bg-white border rounded" style="max-height: 250px;">
+                            <table class="table table-sm table-striped table-hover mb-0" style="font-size: 12px;">
+                                <thead class="table-light sticky-top" id="rcPreviewThead"></thead>
+                                <tbody id="rcPreviewTbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+            <!-- FOOTER NÚT THAO TÁC -->
+            <div class="modal-footer bg-light border-top py-2 d-flex justify-content-between">
+                <span class="text-muted small">EMUA Reporting System v2.0</span>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Đóng</button>
+                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="executeExport('print')">
+                        <i class="bi bi-printer me-1"></i> In / Lưu PDF
+                    </button>
+                    <button type="button" class="btn btn-success btn-sm" onclick="executeExport('excel')">
+                        <i class="bi bi-file-earmark-excel me-1"></i> Xuất Excel (.xlsx)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const rcIsAdmin = @(isCurrentAdmin.ToString().ToLower());
+    const rcAreaName = '@areaName';
+
+    // Danh mục báo cáo theo nhóm nghiệp vụ
+    const rcReportCatalog = {
+        business: [
+            { id: "business_summary", name: "Tổng hợp kinh doanh", adminOnly: false },
+            { id: "revenue", name: "Doanh thu bán hàng thực tế", adminOnly: false },
+            { id: "profit_estimate", name: "Lợi nhuận ước tính (Quản trị nội bộ)", adminOnly: true },
+            { id: "top_products", name: "Sản phẩm bán chạy nhất", adminOnly: false },
+            { id: "promotion_efficiency", name: "Hiệu quả khuyến mãi & voucher", adminOnly: false }
+        ],
+        inventory: [
+            { id: "inventory", name: "Tồn kho và mặt hàng hiện tại", adminOnly: false },
+            { id: "stock_warning", name: "Cảnh báo nguy cơ hết hàng", adminOnly: false },
+            { id: "import_goods", name: "Báo cáo nhập kho & chi phí nhập hàng", adminOnly: true }
+        ],
+        transaction: [
+            { id: "orders", name: "Danh sách đơn hàng & giao dịch", adminOnly: false },
+            { id: "invoices", name: "Danh sách hóa đơn bán hàng", adminOnly: false },
+            { id: "returns", name: "Đổi trả và hoàn tiền", adminOnly: false },
+            { id: "payments", name: "Tổng hợp giao dịch thanh toán", adminOnly: false }
+        ],
+        operation: [
+            { id: "store_operations", name: "Tổng hợp vận hành cửa hàng", adminOnly: true }
+        ]
+    };
+
+    function onReportGroupChanged() {
+        const group = document.getElementById('rcReportGroup').value;
+        const typeSelect = document.getElementById('rcReportType');
+        typeSelect.innerHTML = '';
+
+        const reports = rcReportCatalog[group] || [];
+        reports.forEach(r => {
+            if (!r.adminOnly || rcIsAdmin) {
+                const opt = document.createElement('option');
+                opt.value = r.id;
+                opt.textContent = r.name;
+                typeSelect.appendChild(opt);
+            }
+        });
+
+        onReportTypeChanged();
+    }
+
+    function onReportTypeChanged() {
+        const type = document.getElementById('rcReportType').value;
+        const periodSection = document.getElementById('rcPeriodSection');
+        const stockFilterBox = document.getElementById('rcStockFilterBox');
+        const orderFilterBox = document.getElementById('rcOrderFilterBox');
+        const topLimitBox = document.getElementById('rcTopLimitBox');
+
+        // Báo cáo tồn kho hiện tại hoặc cảnh báo tồn thì ẩn bộ chọn kỳ thời gian
+        const isSnapshotInventory = (type === 'inventory' || type === 'stock_warning');
+        if (periodSection) {
+            periodSection.style.display = isSnapshotInventory ? 'none' : 'flex';
+        }
+
+        // Hiện/ẩn bộ lọc theo từng loại báo cáo
+        if (stockFilterBox) stockFilterBox.style.display = (type === 'inventory') ? 'block' : 'none';
+        if (orderFilterBox) orderFilterBox.style.display = (type === 'orders') ? 'block' : 'none';
+        if (topLimitBox) topLimitBox.style.display = (type === 'top_products') ? 'block' : 'none';
+
+        // Ẩn vùng xem trước cũ để người dùng bấm xem lại
+        const preview = document.getElementById('rcPreviewContainer');
+        if (preview) preview.style.display = 'none';
+    }
+
+    function onPeriodTypeChanged() {
+        const p = document.getElementById('rcPeriodType').value;
+        const mBox = document.getElementById('rcMonthBox');
+        const qBox = document.getElementById('rcQuarterBox');
+        const yBox = document.getElementById('rcYearBox');
+        const sBox = document.getElementById('rcCustomStartBox');
+        const eBox = document.getElementById('rcCustomEndBox');
+
+        if (mBox) mBox.style.display = (p === 'month') ? 'block' : 'none';
+        if (qBox) qBox.style.display = (p === 'quarter') ? 'block' : 'none';
+        if (yBox) yBox.style.display = (p === 'month' || p === 'quarter' || p === 'year') ? 'block' : 'none';
+        if (sBox) sBox.style.display = (p === 'custom') ? 'block' : 'none';
+        if (eBox) eBox.style.display = (p === 'custom') ? 'block' : 'none';
+    }
+
+    function collectReportParams() {
+        return {
+            ReportGroup: document.getElementById('rcReportGroup').value,
+            ReportType: document.getElementById('rcReportType').value,
+            PeriodType: document.getElementById('rcPeriodType').value,
+            Month: parseInt(document.getElementById('rcMonth').value) || null,
+            Quarter: parseInt(document.getElementById('rcQuarter').value) || null,
+            Year: parseInt(document.getElementById('rcYear').value) || null,
+            FromDate: document.getElementById('rcFromDate').value || null,
+            ToDate: document.getElementById('rcToDate').value || null,
+            StockStatus: document.getElementById('rcStockStatus') ? document.getElementById('rcStockStatus').value : 'all',
+            OrderStatus: document.getElementById('rcOrderStatus') ? document.getElementById('rcOrderStatus').value : 'all',
+            TopLimit: parseInt(document.getElementById('rcTopLimit')?.value) || 20,
+            IncludeSummary: document.getElementById('rcIncSummary').checked,
+            IncludeDetails: document.getElementById('rcIncDetails').checked
+        };
+    }
+
+    async function executePreviewReport() {
+        const btn = document.getElementById('rcBtnPreview');
+        const previewBox = document.getElementById('rcPreviewContainer');
+        const params = collectReportParams();
+
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang tải...';
+
+        try {
+            const url = `/${rcAreaName}/Report/PreviewReport`;
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(params)
+            });
+
+            if (!res.ok) {
+                alert('Không thể tạo xem trước báo cáo (Mã lỗi: ' + res.status + '). Vui lòng kiểm tra lại quyền hạn.');
+                return;
+            }
+
+            const data = await res.json();
+
+            // Render Preview Title & Badge
+            document.getElementById('rcPreviewTitle').textContent = data.title;
+            document.getElementById('rcPreviewSubtitle').textContent = data.subtitle;
+            document.getElementById('rcPreviewBadge').textContent = `${data.totalRecords.toLocaleString('vi-VN')} bản ghi`;
+
+            // Warning message if truncated
+            const warnBox = document.getElementById('rcPreviewWarning');
+            if (data.hasLimitWarning && data.warningMessage) {
+                warnBox.textContent = data.warningMessage;
+                warnBox.style.display = 'block';
+            } else {
+                warnBox.style.display = 'none';
+            }
+
+            // Render KPIs
+            const kpiBox = document.getElementById('rcPreviewKpis');
+            kpiBox.innerHTML = '';
+            for (const [key, value] of Object.entries(data.summaryMetrics || {})) {
+                const col = document.createElement('div');
+                col.className = 'col-6 col-md-3';
+                col.innerHTML = `
+                    <div class="bg-white border p-2 rounded">
+                        <div class="text-muted text-uppercase" style="font-size:10.5px;">${key}</div>
+                        <div class="fw-bold text-dark mt-1" style="font-size:13.5px;">${value}</div>
+                    </div>
+                `;
+                kpiBox.appendChild(col);
+            }
+
+            // Render Table Headers
+            const thead = document.getElementById('rcPreviewThead');
+            thead.innerHTML = '<tr>' + (data.headers || []).map(h => `<th class="py-2">${h}</th>`).join('') + '</tr>';
+
+            // Render Table Rows
+            const tbody = document.getElementById('rcPreviewTbody');
+            tbody.innerHTML = '';
+            if (!data.previewRows || data.previewRows.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="${(data.headers || []).length}" class="text-center py-3 text-muted">Không có dữ liệu phù hợp trong kỳ đã chọn.</td></tr>`;
+            } else {
+                data.previewRows.forEach(row => {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = row.map(c => `<td>${c ?? ''}</td>`).join('');
+                    tbody.appendChild(tr);
+                });
+            }
+
+            previewBox.style.display = 'block';
+        } catch (err) {
+            console.error('Lỗi xem trước:', err);
+            alert('Đã xảy ra lỗi khi kết nối máy chủ.');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-eye me-1"></i> Xem trước dữ liệu (Preview)';
+        }
+    }
+
+    function executeExport(format) {
+        const params = collectReportParams();
+        const query = new URLSearchParams();
+
+        for (const [key, value] of Object.entries(params)) {
+            if (value !== null && value !== undefined && value !== '') {
+                query.append(key, value);
+            }
+        }
+
+        if (format === 'print') {
+            const printUrl = `/${rcAreaName}/Report/PrintReport?${query.toString()}`;
+            const popup = window.open(printUrl, '_blank', 'width=1000,height=800,menubar=no,toolbar=no');
+            if (!popup || popup.closed || typeof popup.closed === 'undefined') {
+                // Popup bị trình duyệt chặn -> chuyển hướng an toàn trong tab mới
+                const fallbackLink = document.createElement('a');
+                fallbackLink.href = printUrl;
+                fallbackLink.target = '_blank';
+                fallbackLink.rel = 'noopener noreferrer';
+                document.body.appendChild(fallbackLink);
+                fallbackLink.click();
+                document.body.removeChild(fallbackLink);
+            }
+        } else {
+            const excelUrl = `/${rcAreaName}/Report/DynamicExport?${query.toString()}`;
+            window.location.href = excelUrl;
+        }
+    }
+
+    // Tự động khởi tạo danh mục báo cáo khi mở modal hoặc trang sẵn sàng
+    document.addEventListener('DOMContentLoaded', function () {
+        onReportGroupChanged();
+        onPeriodTypeChanged();
+    });
+</script>

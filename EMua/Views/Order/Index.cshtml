@@ -32,6 +32,13 @@
         }
         else
         {
+            <div class="d-flex flex-wrap gap-2 mb-3" id="orderReviewFilterTabs" role="tablist" aria-label="Lọc đơn hàng theo trạng thái đánh giá">
+                <button type="button" class="btn btn-sm btn-dark rounded-pill order-rev-tab active" data-rev-filter="all">Tất cả đơn hàng</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill order-rev-tab" data-rev-filter="pending-review">Chờ đánh giá</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill order-rev-tab" data-rev-filter="reviewed">Đã đánh giá</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill order-rev-tab" data-rev-filter="expired">Hết hạn</button>
+            </div>
+
             <div class="order-cards-container" id="orderCardsContainer">
                 @foreach (var order in Model)
                 {
@@ -44,15 +51,45 @@
                         _ => "status-processing"
                     };
 
-                    <div class="order-card-item">
+                    var revGroup = order.ReviewState switch
+                    {
+                        EMua.Services.ReviewEligibilityState.Eligible or EMua.Services.ReviewEligibilityState.ExpiringSoon => "pending-review",
+                        EMua.Services.ReviewEligibilityState.Reviewed => "reviewed",
+                        EMua.Services.ReviewEligibilityState.Expired => "expired",
+                        _ => "other"
+                    };
+
+                    var revBadgeClass = order.ReviewState switch
+                    {
+                        EMua.Services.ReviewEligibilityState.Eligible => "bg-primary-subtle text-primary border-primary-subtle",
+                        EMua.Services.ReviewEligibilityState.ExpiringSoon => "bg-warning-subtle text-dark border-warning-subtle",
+                        EMua.Services.ReviewEligibilityState.Reviewed => "bg-success-subtle text-success border-success-subtle",
+                        EMua.Services.ReviewEligibilityState.Expired => "bg-secondary-subtle text-secondary border-secondary-subtle",
+                        EMua.Services.ReviewEligibilityState.LockedByReturn => "bg-warning-subtle text-danger border-warning-subtle",
+                        EMua.Services.ReviewEligibilityState.BlockedByRefund => "bg-danger-subtle text-danger border-danger-subtle",
+                        _ => "bg-light text-muted border"
+                    };
+
+                    <div class="order-card-item" data-rev-group="@revGroup">
                         <div class="order-card-header">
                             <div class="order-date">
                                 <i class="bi bi-calendar3 me-1"></i>
                                 <span>Ngày đặt: <strong>@order.OrderedAt?.ToString("dd/MM/yyyy HH:mm")</strong></span>
                             </div>
-                            <span class="order-status-badge @statusClass">
-                                @order.Status
-                            </span>
+                            <div class="d-flex align-items-center flex-wrap gap-2">
+                                <span class="badge border @revBadgeClass" title="@order.ReviewStatusLabel">
+                                    @order.ReviewStatusLabel
+                                    @if (!string.IsNullOrEmpty(order.ReviewRemainingText) &&
+                                        (order.ReviewState == EMua.Services.ReviewEligibilityState.Eligible ||
+                                         order.ReviewState == EMua.Services.ReviewEligibilityState.ExpiringSoon))
+                                    {
+                                        <span>(còn @order.ReviewRemainingText)</span>
+                                    }
+                                </span>
+                                <span class="order-status-badge @statusClass">
+                                    @order.Status
+                                </span>
+                            </div>
                         </div>
 
                         <div class="order-card-body">
@@ -122,35 +159,38 @@
 @section Scripts {
     <script>
         document.addEventListener("DOMContentLoaded", function () {
-            const itemsPerPage = 3;
+            const itemsPerPage = 5;
             const container = document.getElementById("orderCardsContainer");
             if (!container) return;
 
-            const cards = Array.from(container.getElementsByClassName("order-card-item"));
-            const totalPages = Math.ceil(cards.length / itemsPerPage);
+            const allCards = Array.from(container.getElementsByClassName("order-card-item"));
             const paginationContainer = document.getElementById("paginationControls");
+            const filterTabs = document.querySelectorAll(".order-rev-tab");
 
-            if (totalPages <= 1) {
-                if (paginationContainer) paginationContainer.style.display = "none";
-                return;
-            }
-
+            let activeFilter = "all";
             let currentPage = 1;
 
+            function getFilteredCards() {
+                if (activeFilter === "all") return allCards;
+                return allCards.filter(c => c.getAttribute("data-rev-group") === activeFilter);
+            }
+
             function showPage(page) {
-                currentPage = page;
-                const start = (page - 1) * itemsPerPage;
+                const filtered = getFilteredCards();
+                const totalPages = Math.max(1, Math.ceil(filtered.length / itemsPerPage));
+                currentPage = Math.min(Math.max(1, page), totalPages);
+                const start = (currentPage - 1) * itemsPerPage;
                 const end = start + itemsPerPage;
 
-                cards.forEach((card, index) => {
+                allCards.forEach(c => { c.style.display = "none"; });
+                filtered.forEach((card, index) => {
                     card.style.display = (index >= start && index < end) ? "block" : "none";
                 });
 
-                renderPagination();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                renderPagination(totalPages);
             }
 
-            function getPageNumbers() {
+            function getPageNumbers(totalPages) {
                 const delta = 1;
                 const range = [];
                 const withDots = [];
@@ -177,7 +217,14 @@
                 return withDots;
             }
 
-            function renderPagination() {
+            function renderPagination(totalPages) {
+                if (!paginationContainer) return;
+                if (totalPages <= 1) {
+                    paginationContainer.style.display = "none";
+                    paginationContainer.innerHTML = "";
+                    return;
+                }
+                paginationContainer.style.display = "";
                 paginationContainer.innerHTML = "";
 
                 const prevBtn = document.createElement("button");
@@ -186,7 +233,7 @@
                 prevBtn.onclick = () => { if (currentPage > 1) showPage(currentPage - 1); };
                 paginationContainer.appendChild(prevBtn);
 
-                getPageNumbers().forEach(item => {
+                getPageNumbers(totalPages).forEach(item => {
                     const pageBtn = document.createElement("button");
                     if (item === "...") {
                         pageBtn.className = "page-btn ellipsis";
@@ -206,6 +253,19 @@
                 nextBtn.onclick = () => { if (currentPage < totalPages) showPage(currentPage + 1); };
                 paginationContainer.appendChild(nextBtn);
             }
+
+            filterTabs.forEach(tab => {
+                tab.addEventListener("click", function () {
+                    filterTabs.forEach(t => {
+                        t.classList.remove("active", "btn-dark");
+                        t.classList.add("btn-outline-secondary");
+                    });
+                    this.classList.add("active", "btn-dark");
+                    this.classList.remove("btn-outline-secondary");
+                    activeFilter = this.getAttribute("data-rev-filter") || "all";
+                    showPage(1);
+                });
+            });
 
             showPage(1);
         });
