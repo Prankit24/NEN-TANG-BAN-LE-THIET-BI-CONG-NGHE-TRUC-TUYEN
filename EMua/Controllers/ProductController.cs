@@ -537,19 +537,10 @@ namespace EMua.Controllers
                     ? (int)Math.Round((starCounts[5] + starCounts[4]) * 100.0 / totalReviews)
                     : 0;
 
-                var reviewsWithImagesCount = 0;
-                try
-                {
-                    reviewsWithImagesCount = await _db.DanhGiaSanPhams
-                        .AsNoTracking()
-                        .Where(r => r.MaSanPham == id && r.TrangThai == true && r.HinhAnhDanhGias.Any())
-                        .CountAsync();
-                }
-                catch
-                {
-                    // Fallback an toàn khi database chưa chạy migration Phase 2 (chưa có bảng hinhanhdanhgia)
-                    reviewsWithImagesCount = 0;
-                }
+                var reviewsWithImagesCount = await _db.DanhGiaSanPhams
+                    .AsNoTracking()
+                    .Where(r => r.MaSanPham == id && r.TrangThai == true && r.HinhAnhDanhGias.Any())
+                    .CountAsync();
 
                 var initialReviews = await QueryProductReviewsAsync(id, rating: null, sort: "newest", page: 1, pageSize: 5, hasImages: null);
 
@@ -716,83 +707,31 @@ namespace EMua.Controllers
                 _ => query.OrderByDescending(r => r.NgayDanhGia ?? DateTime.MinValue).ThenByDescending(r => r.MaDanhGia)
             };
 
-            var totalCount = 0;
-            var rawList = new List<(int MaDanhGia, string? CustomerName, int? SoLuongSao, string? BinhLuan, DateTime? NgayDanhGia, DateTime? NgayChinhSua, int? MaDonHang, List<ReviewImageItemViewModel> Images)>();
+            var totalCount = await query.CountAsync();
 
-            try
-            {
-                totalCount = await query.CountAsync();
-
-                var queryList = await query
-                    .Skip((page - 1) * pageSize)
-                    .Take(pageSize)
-                    .Select(r => new
-                    {
-                        r.MaDanhGia,
-                        CustomerName = r.MaNguoiDungNavigation != null ? r.MaNguoiDungNavigation.TenNguoiDung : null,
-                        r.SoLuongSao,
-                        r.BinhLuan,
-                        r.NgayDanhGia,
-                        r.NgayChinhSua,
-                        r.MaDonHang,
-                        Images = r.HinhAnhDanhGias
-                            .OrderBy(h => h.ThuTu)
-                            .Select(h => new ReviewImageItemViewModel
-                            {
-                                ImageId = h.MaHinhAnh,
-                                ImageUrl = h.DuongDanAnh,
-                                ThumbnailUrl = h.ThumbnailUrl ?? h.DuongDanAnh
-                            })
-                            .ToList()
-                    })
-                    .ToListAsync();
-
-                foreach (var item in queryList)
+            var rawList = await query
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(r => new
                 {
-                    rawList.Add((item.MaDanhGia, item.CustomerName, item.SoLuongSao, item.BinhLuan, item.NgayDanhGia, item.NgayChinhSua, item.MaDonHang, item.Images));
-                }
-            }
-            catch
-            {
-                // Fallback an toàn khi database chưa có bảng hinhanhdanhgia hoặc cột ngaychinhsua:
-                // truy vấn chỉ các trường cơ bản vốn có trong schema cũ
-                var baseQuery = _db.DanhGiaSanPhams
-                    .AsNoTracking()
-                    .Where(r => r.MaSanPham == productId && r.TrangThai == true);
-
-                if (rating.HasValue && rating.Value is >= 1 and <= 5)
-                {
-                    baseQuery = baseQuery.Where(r => r.SoLuongSao == rating.Value);
-                }
-
-                baseQuery = sort switch
-                {
-                    "oldest" => baseQuery.OrderBy(r => r.NgayDanhGia ?? DateTime.MinValue).ThenBy(r => r.MaDanhGia),
-                    "highest" => baseQuery.OrderByDescending(r => r.SoLuongSao ?? 0).ThenByDescending(r => r.NgayDanhGia ?? DateTime.MinValue),
-                    "lowest" => baseQuery.OrderBy(r => r.SoLuongSao ?? 0).ThenByDescending(r => r.NgayDanhGia ?? DateTime.MinValue),
-                    _ => baseQuery.OrderByDescending(r => r.NgayDanhGia ?? DateTime.MinValue).ThenByDescending(r => r.MaDanhGia)
-                };
-
-                totalCount = await baseQuery.CountAsync();
-                var fallbackList = await baseQuery
-                    .Skip((page - 1) * pageSize)
-                    .Take(pageSize)
-                    .Select(r => new
-                    {
-                        r.MaDanhGia,
-                        CustomerName = r.MaNguoiDungNavigation != null ? r.MaNguoiDungNavigation.TenNguoiDung : null,
-                        r.SoLuongSao,
-                        r.BinhLuan,
-                        r.NgayDanhGia,
-                        r.MaDonHang
-                    })
-                    .ToListAsync();
-
-                foreach (var item in fallbackList)
-                {
-                    rawList.Add((item.MaDanhGia, item.CustomerName, item.SoLuongSao, item.BinhLuan, item.NgayDanhGia, null, item.MaDonHang, new List<ReviewImageItemViewModel>()));
-                }
-            }
+                    r.MaDanhGia,
+                    CustomerName = r.MaNguoiDungNavigation != null ? r.MaNguoiDungNavigation.TenNguoiDung : null,
+                    r.SoLuongSao,
+                    r.BinhLuan,
+                    r.NgayDanhGia,
+                    r.NgayChinhSua,
+                    r.MaDonHang,
+                    Images = r.HinhAnhDanhGias
+                        .OrderBy(h => h.ThuTu)
+                        .Select(h => new ReviewImageItemViewModel
+                        {
+                            ImageId = h.MaHinhAnh,
+                            ImageUrl = h.DuongDanAnh,
+                            ThumbnailUrl = h.ThumbnailUrl ?? h.DuongDanAnh
+                        })
+                        .ToList()
+                })
+                .ToListAsync();
 
             // Lấy tên biến thể đã mua trong 1 truy vấn batch
             var orderIds = rawList
