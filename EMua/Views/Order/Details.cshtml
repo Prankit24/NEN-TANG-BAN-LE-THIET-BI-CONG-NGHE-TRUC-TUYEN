@@ -291,19 +291,47 @@
                                 }
                             </div>
 
-                            <div class="product-price-row mt-2">
+                            <div class="product-price-row mt-2 flex-wrap gap-2">
                                 <strong class="product-price line-total-val" id="line-total-@item.VariantId">@item.LineTotal.ToString("N0") đ</strong>
-                                @if (canActionAfterDelivery)
+                                @if (Model.ItemReviews != null && Model.ItemReviews.TryGetValue(item.ProductId, out var revInfo))
                                 {
-                                    @if (Model.ReviewedProductIds != null && Model.ReviewedProductIds.Contains(item.ProductId))
+                                    if (revInfo.State == EMua.Services.ReviewEligibilityState.Reviewed)
                                     {
-                                        <span class="reviewed-badge"><i class="bi bi-check-circle-fill me-1"></i>Đã đánh giá</span>
+                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            <span class="reviewed-badge">
+                                                <i class="bi bi-check-circle-fill me-1"></i>Đã đánh giá (@(revInfo.Rating ?? 5)★)
+                                            </span>
+                                            @if (revInfo.CanEdit && revInfo.ReviewId.HasValue)
+                                            {
+                                                <a asp-controller="Review" asp-action="Edit" asp-route-id="@revInfo.ReviewId.Value" class="btn-review-item">
+                                                    <i class="bi bi-pencil-square me-1"></i>Sửa đánh giá
+                                                </a>
+                                            }
+                                        </div>
+                                    }
+                                    else if (revInfo.CanCreate)
+                                    {
+                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            @if (revInfo.State == EMua.Services.ReviewEligibilityState.ExpiringSoon)
+                                            {
+                                                <span class="badge bg-warning-subtle text-dark border border-warning-subtle">
+                                                    <i class="bi bi-hourglass-split me-1"></i>Sắp hết hạn (còn @revInfo.RemainingText)
+                                                </span>
+                                            }
+                                            else if (!string.IsNullOrEmpty(revInfo.RemainingText))
+                                            {
+                                                <span class="small text-muted">Còn @revInfo.RemainingText</span>
+                                            }
+                                            <a asp-controller="Review" asp-action="Create" asp-route-productId="@item.ProductId" asp-route-orderId="@Model.OrderId" class="btn-review-item">
+                                                <i class="bi bi-star-fill me-1"></i>Đánh giá món này
+                                            </a>
+                                        </div>
                                     }
                                     else
                                     {
-                                        <a asp-controller="Review" asp-action="Create" asp-route-productId="@item.ProductId" asp-route-orderId="@Model.OrderId" class="btn-review-item">
-                                            <i class="bi bi-star-fill me-1"></i>Đánh giá món này
-                                        </a>
+                                        <span class="badge bg-light text-muted border" title="@revInfo.ReasonMessage">
+                                            @revInfo.StatusLabel
+                                        </span>
                                     }
                                 }
                             </div>
@@ -340,16 +368,32 @@
                     </div>
 
                     <div id="tabReviewSection">
+                        @{
+                            var orderRevEval = Model.OrderReviewEligibility;
+                        }
                         @if (Model.IsOrderReviewed)
                         {
                             <div class="p-3 bg-light text-success border border-success rounded-3">
                                 <i class="bi bi-check-circle-fill me-2 fs-6"></i>
-                                <strong>Cảm ơn bạn!</strong> Bạn đã gửi đánh giá cho đơn hàng này rồi.
+                                <strong>Cảm ơn bạn!</strong> Bạn đã gửi đánh giá cho tất cả sản phẩm trong đơn hàng này.
+                            </div>
+                        }
+                        else if (orderRevEval != null && !orderRevEval.CanCreate)
+                        {
+                            <div class="p-3 bg-light text-secondary border rounded-3">
+                                <i class="bi bi-info-circle-fill me-2"></i>
+                                <strong>@orderRevEval.StatusLabel:</strong> @orderRevEval.ReasonMessage
                             </div>
                         }
                         else
                         {
-                            <p class="text-muted small mb-3">Ý kiến đóng góp của bạn giúp EMUA nâng cao chất lượng dịch vụ tốt hơn.</p>
+                            <p class="text-muted small mb-2">Ý kiến đóng góp của bạn giúp EMUA nâng cao chất lượng dịch vụ tốt hơn.</p>
+                            @if (orderRevEval?.ReviewDeadline != null)
+                            {
+                                <p class="small text-primary mb-3">
+                                    <i class="bi bi-clock me-1"></i>Thời hạn đánh giá còn <strong>@orderRevEval.RemainingText</strong> (hạn cuối @orderRevEval.ReviewDeadline.Value.ToString("dd/MM/yyyy HH:mm")).
+                                </p>
+                            }
                             <form asp-controller="Review" asp-action="SubmitReview" method="post">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="OrderId" value="@Model.OrderId" />
@@ -358,21 +402,21 @@
                                     <label class="form-label text-dark fw-semibold small d-block mb-1">Mức độ hài lòng chung</label>
                                     <div class="star-rating-input">
                                         <input type="radio" id="star5" name="Rating" value="5" required />
-                                        <label for="star5" title="5 sao"><i class="bi bi-star-fill"></i></label>
+                                        <label for="star5" title="5 sao - Rất hài lòng"><i class="bi bi-star-fill"></i></label>
                                         <input type="radio" id="star4" name="Rating" value="4" />
-                                        <label for="star4" title="4 sao"><i class="bi bi-star-fill"></i></label>
+                                        <label for="star4" title="4 sao - Hài lòng"><i class="bi bi-star-fill"></i></label>
                                         <input type="radio" id="star3" name="Rating" value="3" />
-                                        <label for="star3" title="3 sao"><i class="bi bi-star-fill"></i></label>
+                                        <label for="star3" title="3 sao - Bình thường"><i class="bi bi-star-fill"></i></label>
                                         <input type="radio" id="star2" name="Rating" value="2" />
-                                        <label for="star2" title="2 sao"><i class="bi bi-star-fill"></i></label>
+                                        <label for="star2" title="2 sao - Không hài lòng"><i class="bi bi-star-fill"></i></label>
                                         <input type="radio" id="star1" name="Rating" value="1" />
-                                        <label for="star1" title="1 sao"><i class="bi bi-star-fill"></i></label>
+                                        <label for="star1" title="1 sao - Rất không hài lòng"><i class="bi bi-star-fill"></i></label>
                                     </div>
                                 </div>
 
                                 <div class="mb-3">
-                                    <label class="form-label text-dark fw-semibold small mb-1">Nội dung đánh giá</label>
-                                    <textarea class="form-control" name="Comment" rows="3" placeholder="Viết nhận xét về dịch vụ, thời gian giao hàng, chất lượng đóng gói..." required></textarea>
+                                    <label class="form-label text-dark fw-semibold small mb-1">Nội dung đánh giá (10–255 ký tự)</label>
+                                    <textarea class="form-control" name="Comment" rows="3" minlength="10" maxlength="255" placeholder="Viết nhận xét về chất lượng sản phẩm, đóng gói, giao hàng..." required></textarea>
                                 </div>
 
                                 <button type="submit" class="order-btn-action btn-primary-action w-auto px-4">

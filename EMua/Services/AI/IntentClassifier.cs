@@ -6,7 +6,7 @@ namespace EMua.Services.AI
     public class IntentClassifier
     {
         private readonly MLContext _mlContext;
-        private readonly ITransformer _model;
+        private readonly ITransformer? _model;
 
         public IntentClassifier(IWebHostEnvironment environment)
         {

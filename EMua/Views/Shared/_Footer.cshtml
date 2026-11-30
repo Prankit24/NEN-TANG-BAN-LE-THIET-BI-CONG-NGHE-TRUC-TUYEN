@@ -1,4 +1,8 @@
 
+@inject EMua.Services.ContactSettingsService ContactSettingsService
+@{
+    var footerHotline = ContactSettingsService.Get().Hotline;
+}
 <footer class="emua-footer">
 
     <!-- DỊCH VỤ -->
@@ -42,7 +46,7 @@
                     </div>
                     <div class="service-content">
                         <strong>Hỗ trợ 24/7</strong>
-                        <span>Hotline: 1800 2005</span>
+                        <span>Hotline: @footerHotline</span>
                     </div>
                 </div>
 

@@ -509,11 +509,29 @@ public class CheckoutController : Controller
 
         var payment = order.ThanhToans.OrderByDescending(x => x.NgayTao).FirstOrDefault();
         var transferContent = $"EMUA{order.MaDonHang:D6}";
-        var orderTotal = order.TongTien;
+        string paymentMethod = payment?.PhuongThuc ?? "COD";
+
+        // --- VietQR safety guard ---
+        // Chỉ tạo QR khi phương thức thanh toán là chuyển khoản ngân hàng VÀ TongTien hợp lệ
+        bool needsBankQr = string.Equals(paymentMethod, "BankTransfer", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(paymentMethod, "VietQR",       StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(paymentMethod, "Chuyển khoản", StringComparison.OrdinalIgnoreCase);
+
+        if (needsBankQr && (order.TongTien == null || order.TongTien <= 0))
+        {
+            // Dữ liệu đơn hàng bị thiếu hoặc không hợp lệ — không tạo QR với số tiền 0
+            TempData["ErrorMessage"] = "Không thể xác định số tiền đơn hàng. Vui lòng liên hệ hỗ trợ.";
+            return RedirectToAction("Details", "Order", new { id });
+        }
+
+        decimal orderTotal = order.TongTien ?? 0m;
 
         string mbAccountNo = "0963453170";
         string mbAccountName = Uri.EscapeDataString("PHAN DANG PHUONG ANH");
-        var bankQrUrl = $"https://img.vietqr.io/image/MB-{mbAccountNo}-compact2.webp?amount={(long)orderTotal}&addInfo={transferContent}&accountName={mbAccountName}";
+        // Chỉ build URL QR khi cần thiết; COD và Web3 không cần QR ngân hàng
+        var bankQrUrl = needsBankQr && orderTotal > 0
+            ? $"https://img.vietqr.io/image/MB-{mbAccountNo}-compact2.webp?amount={(long)orderTotal}&addInfo={Uri.EscapeDataString(transferContent)}&accountName={mbAccountName}"
+            : string.Empty;
         string web3WalletAddress = _configuration["Payments:Web3WalletAddress"] ?? "";
         ViewBag.Web3Network = _configuration["Payments:Web3Network"] ?? "";
 
@@ -527,8 +545,8 @@ public class CheckoutController : Controller
         var viewModel = new CheckoutSuccessViewModel
         {
             OrderId = order.MaDonHang,
-            TotalAmount = (decimal)orderTotal,
-            PaymentMethod = payment?.PhuongThuc ?? "COD",
+            TotalAmount = orderTotal,
+            PaymentMethod = paymentMethod,
             PaymentStatus = realPaymentStatus,
             FullName = order.HoTenNhanHang ?? string.Empty,
             PhoneNumber = order.SoDienThoaiNhanHang ?? string.Empty,

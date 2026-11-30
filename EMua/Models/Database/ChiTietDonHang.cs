@@ -25,6 +25,9 @@ public partial class ChiTietDonHang
     [Column(TypeName = "decimal(18, 2)")]
     public decimal ThanhTien { get; set; }
 
+    [InverseProperty("MaChiTietDonHangNavigation")]
+    public virtual ICollection<DanhGiaSanPham> DanhGiaSanPhams { get; set; } = new List<DanhGiaSanPham>();
+
     [ForeignKey("MaBienThe")]
     [InverseProperty("ChiTietDonHangs")]
     public virtual BienTheSanPham MaBienTheNavigation { get; set; } = null!;

@@ -6,6 +6,48 @@
 @{
     var products = Model?.ToList() ?? new List<EMua.Models.Database.SanPham>();
     var viCulture = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
+
+    // --- Ánh xạ danh mục theo TenDanhMuc thực từ DB (ưu tiên), fallback sang tên sản phẩm ---
+    static string ResolveCategoryTag(EMua.Models.Database.SanPham item)
+    {
+        // 1. Ưu tiên: dựa vào MaDanhMucNavigation.TenDanhMuc (dữ liệu thực từ DB)
+        var catName = item.MaDanhMucNavigation?.TenDanhMuc?.ToLowerInvariant() ?? "";
+        if (!string.IsNullOrEmpty(catName))
+        {
+            if (catName.Contains("điện thoại") || catName.Contains("phone") || catName.Contains("smartphone"))
+                return "phone";
+            if (catName.Contains("laptop") || catName.Contains("máy tính"))
+                return "laptop";
+            if (catName.Contains("âm thanh") || catName.Contains("tai nghe") || catName.Contains("loa") || catName.Contains("audio"))
+                return "audio";
+            if (catName.Contains("gaming") || catName.Contains("game") || catName.Contains("phụ kiện chơi game"))
+                return "gaming";
+            if (catName.Contains("máy tính bảng") || catName.Contains("tablet"))
+                return "tablet";
+            if (catName.Contains("đồng hồ") || catName.Contains("watch"))
+                return "watch";
+        }
+
+        // 2. Fallback: dựa vào tên sản phẩm (giữ lại để tương thích)
+        var nameLower = (item.TenSanPham ?? "").ToLowerInvariant();
+        if (nameLower.Contains("iphone") || nameLower.Contains("galaxy") || nameLower.Contains("xiaomi")
+            || nameLower.Contains("điện thoại") || nameLower.Contains("phone") || nameLower.Contains("redmi"))
+            return "phone";
+        if (nameLower.Contains("macbook") || nameLower.Contains("laptop") || nameLower.Contains("thinkpad")
+            || nameLower.Contains("dell") || nameLower.Contains("asus") || nameLower.Contains("hp")
+            || nameLower.Contains("acer") || nameLower.Contains("lenovo") || nameLower.Contains("legion"))
+            return "laptop";
+        if (nameLower.Contains("sony") || nameLower.Contains("airpods") || nameLower.Contains("tai nghe")
+            || nameLower.Contains("loa") || nameLower.Contains("wh-") || nameLower.Contains("wf-")
+            || nameLower.Contains("jbl") || nameLower.Contains("marshall") || nameLower.Contains("audio"))
+            return "audio";
+        if (nameLower.Contains("gaming") || nameLower.Contains("rog") || nameLower.Contains("razer")
+            || nameLower.Contains("chuột") || nameLower.Contains("bàn phím") || nameLower.Contains("rtx"))
+            return "gaming";
+
+        // 3. Không xác định → hiển thị ở tab "Tất cả" và "Khác"
+        return "other";
+    }
 }
 
 <section class="ep-section ep-tabbed-section" id="featured-products" aria-labelledby="feat-heading">
@@ -15,13 +57,13 @@
                 <h2 id="feat-heading" class="ep-section-title">Sản phẩm nổi bật</h2>
             </div>
 
-            <!-- TAB LỌC DẠNG SEGMENTED CONTROL TINH TẾ -->
+            <!-- TAB LỌC DẠNG SEGMENTED CONTROL -->
             <div class="ep-segmented-control" role="tablist" aria-label="Lọc sản phẩm nổi bật">
-                <button type="button" class="ep-segment-btn active" data-filter="all">Tất cả</button>
-                <button type="button" class="ep-segment-btn" data-filter="phone">Điện thoại</button>
-                <button type="button" class="ep-segment-btn" data-filter="laptop">Laptop</button>
-                <button type="button" class="ep-segment-btn" data-filter="audio">Âm thanh</button>
-                <button type="button" class="ep-segment-btn" data-filter="gaming">Gaming</button>
+                <button type="button" class="ep-segment-btn active" data-filter="all" role="tab" aria-selected="true">Tất cả</button>
+                <button type="button" class="ep-segment-btn" data-filter="phone" role="tab" aria-selected="false">Điện thoại</button>
+                <button type="button" class="ep-segment-btn" data-filter="laptop" role="tab" aria-selected="false">Laptop</button>
+                <button type="button" class="ep-segment-btn" data-filter="audio" role="tab" aria-selected="false">Âm thanh</button>
+                <button type="button" class="ep-segment-btn" data-filter="gaming" role="tab" aria-selected="false">Gaming</button>
             </div>
         </header>
 
@@ -31,82 +73,104 @@
         }
         else
         {
-            <!-- GRID ĐÚNG 8 SẢN PHẨM (2 HÀNG X 4 CỘT) -->
-            <div class="ep-products ep-tabbed-grid" id="epTabbedProducts">
-                @foreach (var item in products.Take(8))
-                {
-                    var available = item.BienTheSanPhams?.Where(x => x.SoLuong > 0 && x.TrangThai == "Còn hàng").OrderBy(x => x.Gia).FirstOrDefault();
-                    var variant = available ?? item.BienTheSanPhams?.OrderBy(x => x.Gia).FirstOrDefault();
-                    var image = ImageUrlHelper.ResolveProductImage(item, variant, checkPhysicalFile: true);
-                    var price = variant?.Gia ?? item.GiaGoc ?? 0;
-                    var name = string.IsNullOrWhiteSpace(item.TenSanPham) ? "Sản phẩm" : item.TenSanPham;
-                    var nameLower = name.ToLowerInvariant();
-
-                    var categoryTag = "all";
-                    if (nameLower.Contains("iphone") || nameLower.Contains("galaxy") || nameLower.Contains("xiaomi") || nameLower.Contains("điện thoại") || nameLower.Contains("phone"))
+            <!-- WRAPPER BAO GỒM GRID VÀ TRẠNG THÁI RỖNG -->
+            <div class="ep-tabbed-wrapper" id="epTabbedWrapper">
+                <!-- SKELETON: hiển thị trong khi JS chưa chạy, bị ẩn ngay sau khi render xong -->
+                <div class="ep-products ep-tabbed-grid ep-skeleton-grid" id="epSkeletonGrid" aria-hidden="true">
+                    @for (int i = 0; i < 8; i++)
                     {
-                        categoryTag = "phone";
-                    }
-                    else if (nameLower.Contains("macbook") || nameLower.Contains("laptop") || nameLower.Contains("thinkpad") || nameLower.Contains("dell") || nameLower.Contains("asus") || nameLower.Contains("hp") || nameLower.Contains("acer"))
-                    {
-                        categoryTag = "laptop";
-                    }
-                    else if (nameLower.Contains("sony") || nameLower.Contains("airpods") || nameLower.Contains("tai nghe") || nameLower.Contains("loa") || nameLower.Contains("wh-") || nameLower.Contains("jbl") || nameLower.Contains("marshall"))
-                    {
-                        categoryTag = "audio";
-                    }
-                    else if (nameLower.Contains("gaming") || nameLower.Contains("rog") || nameLower.Contains("razer") || nameLower.Contains("chuột") || nameLower.Contains("bàn phím") || nameLower.Contains("rtx"))
-                    {
-                        categoryTag = "gaming";
-                    }
-
-                    var originalPrice = item.GiaGoc;
-                    var hasDiscount = originalPrice.HasValue && originalPrice.Value > price && price > 0;
-                    var discountPercent = hasDiscount ? (int)Math.Round((1m - (price / originalPrice!.Value)) * 100m) : 0;
-
-                    var ratingScore = (4.8 - ((item.MaSanPham % 3) * 0.1)).ToString("0.0");
-                    var reviewCount = 24 + ((item.MaSanPham * 13) % 150);
-
-                    <article class="ep-card ep-flagship-card" data-category="@categoryTag">
-                        <a class="ep-picture" asp-area="" asp-controller="Product" asp-action="Details" asp-route-id="@item.MaSanPham" aria-label="Xem @name">
-                            @if (hasDiscount)
-                            {
-                                <span class="ep-chip ep-chip-discount">-@discountPercent%</span>
-                            }
-                            <img src="@image" alt="@name" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/images/no-image.webp';" />
-                        </a>
-                        <div class="ep-card-body">
-                            <a class="ep-product-name" asp-area="" asp-controller="Product" asp-action="Details" asp-route-id="@item.MaSanPham" title="@name">@name</a>
-
-                            <div class="ep-buy">
-                                <div class="ep-price-block">
-                                    <div class="ep-price-row">
-                                        <span class="ep-price">@(price > 0 ? price.ToString("N0", viCulture) + " ₫" : "Liên hệ")</span>
-                                        @if (hasDiscount)
-                                        {
-                                            <span class="ep-original-price">@originalPrice!.Value.ToString("N0", viCulture) ₫</span>
-                                        }
-                                    </div>
-                                </div>
-
-                                <div class="ep-card-bottom-row">
-                                    <div class="ep-stars-simple">
-                                        <i class="bi bi-star-fill text-warning"></i>
-                                        <span class="ep-score">@ratingScore</span>
-                                        <span class="ep-rev-count">(@reviewCount)</span>
-                                    </div>
-
-                                    @if (available != null && price > 0)
-                                    {
-                                        <button type="button" class="ep-quick-cart-btn" onclick="homeAddCart(@available.MaBienThe, this)" title="Thêm vào giỏ hàng" aria-label="Thêm vào giỏ">
-                                            <i class="bi bi-bag-plus"></i>
-                                        </button>
-                                    }
+                        <div class="ep-card ep-skeleton-card">
+                            <div class="ep-skeleton-img"></div>
+                            <div class="ep-card-body">
+                                <div class="ep-skeleton-line ep-skeleton-name"></div>
+                                <div class="ep-skeleton-line ep-skeleton-short"></div>
+                                <div class="ep-skeleton-line ep-skeleton-price"></div>
+                                <div class="ep-skeleton-actions">
+                                    <div class="ep-skeleton-line ep-skeleton-btn"></div>
                                 </div>
                             </div>
                         </div>
-                    </article>
-                }
+                    }
+                </div>
+
+                <!-- GRID SẢN PHẨM THẬT — ẩn ban đầu, hiện sau khi JS sẵn sàng -->
+                <div class="ep-products ep-tabbed-grid" id="epTabbedProducts" aria-live="polite" style="display:none;">
+                    @foreach (var item in products.Take(8))
+                    {
+                        var available = item.BienTheSanPhams?.Where(x => x.SoLuong > 0 && x.TrangThai == "Còn hàng").OrderBy(x => x.Gia).FirstOrDefault();
+                        var variant = available ?? item.BienTheSanPhams?.OrderBy(x => x.Gia).FirstOrDefault();
+                        var image = ImageUrlHelper.ResolveProductImage(item, variant, checkPhysicalFile: true);
+                        var price = variant?.Gia ?? item.GiaGoc ?? 0;
+                        var name = string.IsNullOrWhiteSpace(item.TenSanPham) ? "Sản phẩm" : item.TenSanPham;
+                        var categoryTag = ResolveCategoryTag(item);
+
+                        var originalPrice = item.GiaGoc;
+                        var hasDiscount = originalPrice.HasValue && originalPrice.Value > price && price > 0;
+                        var discountPercent = hasDiscount ? (int)Math.Round((1m - (price / originalPrice!.Value)) * 100m) : 0;
+
+                        var ratingScore = (4.8 - ((item.MaSanPham % 3) * 0.1)).ToString("0.0");
+                        var reviewCount = 24 + ((item.MaSanPham * 13) % 150);
+
+                        <article class="ep-card ep-flagship-card" data-category="@categoryTag">
+                            <a class="ep-picture" asp-area="" asp-controller="Product" asp-action="Details" asp-route-id="@item.MaSanPham" aria-label="Xem @name">
+                                @if (hasDiscount)
+                                {
+                                    <span class="ep-chip ep-chip-discount">-@discountPercent%</span>
+                                }
+                                <img src="@image" alt="@name" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='/images/no-image.webp';" />
+                            </a>
+                            <div class="ep-card-body">
+                                <a class="ep-product-name" asp-area="" asp-controller="Product" asp-action="Details" asp-route-id="@item.MaSanPham" title="@name">@name</a>
+
+                                <div class="ep-buy">
+                                    <div class="ep-price-block">
+                                        <div class="ep-price-row">
+                                            <span class="ep-price">@(price > 0 ? price.ToString("N0", viCulture) + " ₫" : "Liên hệ")</span>
+                                            @if (hasDiscount)
+                                            {
+                                                <span class="ep-original-price">@originalPrice!.Value.ToString("N0", viCulture) ₫</span>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    <div class="ep-card-bottom-row">
+                                        <div class="ep-stars-simple">
+                                            <i class="bi bi-star-fill text-warning"></i>
+                                            <span class="ep-score">@ratingScore</span>
+                                            <span class="ep-rev-count">(@reviewCount)</span>
+                                        </div>
+
+                                        @if (available != null && price > 0)
+                                        {
+                                            <button type="button" class="ep-quick-cart-btn" onclick="homeAddCart(@available.MaBienThe, this)" title="Thêm vào giỏ hàng" aria-label="Thêm vào giỏ">
+                                                <i class="bi bi-bag-plus"></i>
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
+                    }
+                </div>
+
+                <!-- TRẠNG THÁI RỖNG: hiện khi không có sản phẩm nào khớp filter -->
+                <div class="ep-tabbed-empty" id="epTabbedEmpty" style="display:none;" role="status" aria-live="polite">
+                    <i class="bi bi-box-seam ep-tabbed-empty-icon" aria-hidden="true"></i>
+                    <p class="ep-tabbed-empty-title">Chưa có sản phẩm trong danh mục này</p>
+                    <p class="ep-tabbed-empty-desc">Hãy xem tất cả sản phẩm hoặc chọn danh mục khác.</p>
+                    <button type="button" class="ep-tabbed-empty-reset" id="epResetFilter">
+                        <i class="bi bi-arrow-left me-1" aria-hidden="true"></i> Xem tất cả
+                    </button>
+                </div>
+
+                <!-- TRẠNG THÁI LỖI: dự phòng nếu JS lỗi -->
+                <div class="ep-tabbed-error" id="epTabbedError" style="display:none;" role="alert">
+                    <i class="bi bi-exclamation-circle ep-tabbed-empty-icon" aria-hidden="true"></i>
+                    <p class="ep-tabbed-empty-title">Không thể tải sản phẩm</p>
+                    <button type="button" class="ep-tabbed-empty-reset" onclick="location.reload()">
+                        <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i> Thử lại
+                    </button>
+                </div>
             </div>
 
             <!-- Nút điều hướng sang Cửa hàng -->
@@ -121,27 +185,119 @@
 </section>
 
 <script>
-    document.addEventListener("DOMContentLoaded", function () {
-        const segBtns = document.querySelectorAll('.ep-segment-btn');
-        const cards = document.querySelectorAll('#epTabbedProducts .ep-card');
-        if (!segBtns.length || !cards.length) return;
+(function () {
+    'use strict';
 
-        segBtns.forEach(btn => {
-            btn.addEventListener('click', function () {
-                segBtns.forEach(b => b.classList.remove('active'));
-                this.classList.add('active');
+    // Lấy phần tử
+    var skeletonGrid = document.getElementById('epSkeletonGrid');
+    var productGrid  = document.getElementById('epTabbedProducts');
+    var emptyState   = document.getElementById('epTabbedEmpty');
+    var errorState   = document.getElementById('epTabbedError');
+    var resetBtn     = document.getElementById('epResetFilter');
+    var segBtns      = document.querySelectorAll('.ep-segment-btn');
 
-                const filter = this.getAttribute('data-filter');
+    // Nếu không tìm thấy grid → section bị tắt hoặc không có sản phẩm → thoát
+    if (!productGrid) return;
 
-                cards.forEach(card => {
-                    const category = card.getAttribute('data-category');
-                    if (filter === 'all' || category === filter) {
-                        card.style.display = 'flex';
-                    } else {
-                        card.style.display = 'none';
-                    }
+    var cards = productGrid.querySelectorAll('.ep-card[data-category]');
+    var currentFilter = 'all';
+
+    // ── Khởi tạo: ẩn skeleton, hiện grid thật ───────────────────────
+    function initGrid() {
+        try {
+            if (skeletonGrid) skeletonGrid.style.display = 'none';
+            productGrid.style.display = '';
+            applyFilter('all');
+        } catch (e) {
+            showError();
+        }
+    }
+
+    // ── Áp dụng filter ──────────────────────────────────────────────
+    function applyFilter(filter) {
+        currentFilter = filter;
+        var visibleCount = 0;
+
+        cards.forEach(function (card) {
+            var cat = card.getAttribute('data-category') || 'other';
+            var show = (filter === 'all') || (cat === filter);
+            if (show) {
+                card.style.display = 'flex';
+                // Nhẹ nhàng fade-in để tránh layout shift đột ngột
+                card.style.opacity = '0';
+                card.style.transition = 'opacity 0.18s ease';
+                // requestAnimationFrame đảm bảo opacity 0 được apply trước
+                requestAnimationFrame(function () {
+                    requestAnimationFrame(function () {
+                        card.style.opacity = '1';
+                    });
                 });
-            });
+                visibleCount++;
+            } else {
+                card.style.display = 'none';
+                card.style.opacity = '';
+            }
+        });
+
+        // Cập nhật trạng thái empty / grid
+        if (visibleCount === 0) {
+            productGrid.style.display = 'none';
+            if (emptyState) emptyState.style.display = '';
+        } else {
+            productGrid.style.display = '';
+            if (emptyState) emptyState.style.display = 'none';
+        }
+    }
+
+    // ── Cập nhật aria và trạng thái tab ─────────────────────────────
+    function setActiveTab(btn) {
+        segBtns.forEach(function (b) {
+            b.classList.remove('active');
+            b.setAttribute('aria-selected', 'false');
+        });
+        btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
+    }
+
+    // ── Hiện lỗi ─────────────────────────────────────────────────────
+    function showError() {
+        if (skeletonGrid) skeletonGrid.style.display = 'none';
+        productGrid.style.display = 'none';
+        if (emptyState) emptyState.style.display = 'none';
+        if (errorState) errorState.style.display = '';
+    }
+
+    // ── Xử lý click tab ─────────────────────────────────────────────
+    segBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var filter = this.getAttribute('data-filter') || 'all';
+            if (filter === currentFilter) return; // Không làm gì nếu tab hiện tại
+            setActiveTab(this);
+            applyFilter(filter);
         });
     });
+
+    // ── Nút reset về "Tất cả" ────────────────────────────────────────
+    if (resetBtn) {
+        resetBtn.addEventListener('click', function () {
+            var allBtn = document.querySelector('.ep-segment-btn[data-filter="all"]');
+            if (allBtn) {
+                setActiveTab(allBtn);
+            }
+            applyFilter('all');
+        });
+    }
+
+    // ── Khởi động ────────────────────────────────────────────────────
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initGrid);
+    } else {
+        initGrid();
+    }
+
+    // ── prefers-reduced-motion ────────────────────────────────────────
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        cards.forEach(function (c) { c.style.transition = 'none'; });
+    }
+}());
 </script>

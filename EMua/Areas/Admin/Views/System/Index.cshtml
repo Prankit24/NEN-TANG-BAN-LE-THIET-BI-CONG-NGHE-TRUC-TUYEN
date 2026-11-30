@@ -3,17 +3,139 @@
 
     var applicationVersion =
         ViewData["ApplicationVersion"]?.ToString() ?? "1.0.0";
+
+    var contact = ViewBag.ContactSettings as EMua.Models.ContactSettings ?? new EMua.Models.ContactSettings();
+    var homeLayout = ViewBag.HomeLayout as EMua.Models.HomeLayoutSettings ?? new EMua.Models.HomeLayoutSettings();
 }
 
 @section Styles {
     <link rel="stylesheet" href="~/css/admin/admin-system.css" asp-append-version="true" />
+    <style>
+        /* ===== SYSTEM PAGE LOCAL OVERRIDES ===== */
+        .preview-panel {
+            border: 1.5px dashed #CBD5E1;
+            border-radius: 8px;
+            background: #F8FAFC;
+            min-height: 460px;
+            padding: 10px;
+            position: sticky;
+            top: 80px;
+        }
+        .preview-panel-title {
+            font-size: 11px;
+            font-weight: 700;
+            color: #64748B;
+            text-transform: uppercase;
+            letter-spacing: .05em;
+            margin-bottom: 8px;
+            padding-bottom: 6px;
+            border-bottom: 1px solid #E2E8F0;
+        }
+        .preview-screen {
+            background: #fff;
+            border: 1px solid #E2E8F0;
+            border-radius: 6px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,.06);
+        }
+        .preview-topbar {
+            background: #172033;
+            height: 18px;
+            display: flex;
+            align-items: center;
+            padding: 0 8px;
+            gap: 4px;
+        }
+        .preview-topbar span { width:6px; height:6px; border-radius:50%; display:inline-block; }
+        .preview-section-block {
+            margin: 4px 6px;
+            border-radius: 4px;
+            padding: 5px 8px;
+            font-size: 10px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            transition: all .2s;
+            border: 1.5px solid transparent;
+        }
+        .preview-section-block.disabled {
+            opacity: .28;
+            text-decoration: line-through;
+            filter: grayscale(1);
+        }
+        .preview-section-block i { font-size: 11px; }
+
+        /* Section colours */
+        .ps-hero      { background:#EBF1FF; color:#315EFB; border-color:#C7D7FD; }
+        .ps-flash     { background:#FEF3C7; color:#D97706; border-color:#FDE68A; }
+        .ps-categories{ background:#D1FAE5; color:#059669; border-color:#A7F3D0; }
+        .ps-featured  { background:#EDE9FE; color:#7C3AED; border-color:#DDD6FE; }
+        .ps-ai        { background:#E0F2FE; color:#0369A1; border-color:#BAE6FD; }
+        .ps-commit    { background:#FCE7F3; color:#BE185D; border-color:#FBCFE8; }
+        .ps-brands    { background:#F1F5F9; color:#475569; border-color:#CBD5E1; }
+
+        /* Contact preview */
+        .contact-preview-wrap {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 8px;
+            padding: 10px;
+            background: #F8FAFC;
+            border: 1.5px dashed #CBD5E1;
+            border-radius: 8px;
+            min-height: 180px;
+            position: relative;
+        }
+        .cpv-btn {
+            width: 42px; height: 42px;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 18px;
+            box-shadow: 0 2px 8px rgba(0,0,0,.12);
+            border: 2px solid #fff;
+            transition: transform .15s;
+            cursor: default;
+        }
+        .cpv-btn.disabled { opacity: .3; filter: grayscale(1); }
+        .cpv-hotline   { background: #22C55E; color: #fff; }
+        .cpv-zalo      { background: #0068FF; color: #fff; }
+        .cpv-messenger { background: linear-gradient(135deg,#9B59B6,#3498DB); color: #fff; }
+        .cpv-chatbot   { background: linear-gradient(135deg,#315EFB,#7C3AED); color: #fff; }
+
+        /* Section list sortable */
+        #sectionOrderList .section-order-item {
+            user-select: none;
+            transition: box-shadow .15s, background .15s;
+        }
+        #sectionOrderList .section-order-item.sortable-ghost {
+            opacity: .4;
+        }
+        #sectionOrderList .section-order-item.sortable-chosen {
+            box-shadow: 0 4px 16px rgba(49,94,251,.18);
+            background: #EBF1FF !important;
+        }
+        .drag-handle { cursor: grab; color: #94A3B8; }
+        .drag-handle:active { cursor: grabbing; }
+
+        /* Channel order sortable */
+        #channelOrderList .channel-order-item.sortable-chosen {
+            box-shadow: 0 2px 10px rgba(49,94,251,.15);
+            background: #EBF1FF !important;
+        }
+
+        /* Unsaved badge */
+        #unsavedBadge { display:none; }
+        #unsavedBadge.show { display:inline-flex; }
+    </style>
 }
 
 <div class="system-page">
     <!-- TIÊU ĐỀ HỆ THỐNG -->
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-4 pb-2 border-bottom">
         <div>
-            <h2 class="mb-1" style="font-size: 20px; font-weight: 700; color: #172033;">Cấu hình & Quản trị Hệ thống</h2>
+            <h2 class="mb-1" style="font-size: 20px; font-weight: 700; color: #172033;">Cấu hình &amp; Quản trị Hệ thống</h2>
             <p class="text-muted small mb-0">Theo dõi thông tin phiên bản, trạng thái dịch vụ đám mây và quy trình vận hành</p>
         </div>
         <div class="d-flex align-items-center gap-2">
@@ -23,12 +145,12 @@
         </div>
     </div>
 
-    <!-- 1. THÔNG TIN ỨNG DỤNG & DỊCH VỤ LIÊN KẾT (BẢNG LABEL - VALUE) -->
+    <!-- 1. THÔNG TIN ỨNG DỤNG & DỊCH VỤ LIÊN KẾT -->
     <div class="bg-white border mb-4">
         <div class="p-3 border-bottom d-flex align-items-center justify-content-between">
             <div class="d-flex align-items-center gap-2">
                 <i class="bi bi-info-circle-fill text-primary fs-5"></i>
-                <h5 class="fw-bold mb-0" style="font-size: 15px; color: #172033;">Thông tin hạ tầng & Công nghệ vận hành</h5>
+                <h5 class="fw-bold mb-0" style="font-size: 15px; color: #172033;">Thông tin hạ tầng &amp; Công nghệ vận hành</h5>
             </div>
             <span class="text-muted small">Cấu hình thời gian thực</span>
         </div>
@@ -63,60 +185,65 @@
                             </a>
                         </td>
                     </tr>
+                    <tr>
+                        <td class="ps-4 text-muted" style="font-size: 13px; font-weight: 500;">AI Tư vấn (Gemini)</td>
+                        <td style="font-size: 13.5px;">Google Gemini API · Mô hình <strong>gemini-2.0-flash</strong></td>
+                    </tr>
+                    <tr>
+                        <td class="ps-4 text-muted" style="font-size: 13px; font-weight: 500;">Thanh toán trực tuyến</td>
+                        <td style="font-size: 13.5px;">VNPay Payment Gateway (Sandbox / Production)</td>
+                    </tr>
+                    <tr>
+                        <td class="ps-4 text-muted" style="font-size: 13px; font-weight: 500;">Lưu trữ ảnh sản phẩm</td>
+                        <td style="font-size: 13.5px;">Local filesystem — thư mục <code>wwwroot/uploads</code></td>
+                    </tr>
                 </tbody>
             </table>
         </div>
+        <div class="alert alert-light border small text-muted d-flex align-items-center mx-3 mb-3">
+            <i class="bi bi-shield-lock me-2 text-primary fs-5"></i>
+            <span>Ghi chú an ninh: Hệ thống không lưu trữ hoặc hiển thị thông tin kết nối nhạy cảm (Connection Strings, Secret Keys) trên giao diện quản trị này.</span>
+        </div>
     </div>
 
-    <!-- 2. SAO LƯU DỮ LIỆU & QUẢN LÝ DỊCH VỤ -->
+    <!-- 2. TRẠNG THÁI DỊCH VỤ ĐÁM MÂY -->
     <div class="bg-white border mb-4">
         <div class="p-3 border-bottom">
             <div class="d-flex align-items-center gap-2">
-                <i class="bi bi-database-down text-primary fs-5"></i>
-                <h5 class="fw-bold mb-0" style="font-size: 15px; color: #172033;">Sao lưu & Quản lý dữ liệu đám mây</h5>
+                <i class="bi bi-cloud-check text-primary fs-5"></i>
+                <h5 class="fw-bold mb-0" style="font-size: 15px; color: #172033;">Trạng thái Dịch vụ Đám mây</h5>
             </div>
-            <small class="text-muted d-block mt-1">Truy cập bảng điều khiển đối tác để sao lưu cơ sở dữ liệu và tệp tin tải lên</small>
+            <small class="text-muted d-block mt-1">Trạng thái kết nối các dịch vụ ngoài trong thời gian thực</small>
         </div>
         <div class="p-3">
             <div class="row g-3">
-                <div class="col-md-6">
-                    <div class="p-3 border d-flex flex-column justify-content-between h-100" style="background:#F8FAFC;">
-                        <div>
-                            <div class="d-flex align-items-center justify-content-between mb-2">
-                                <span class="fw-bold text-dark" style="font-size:14px;">Cơ sở dữ liệu Supabase</span>
-                                <span class="badge" style="background:#DCFCE7; color:#15803D; font-weight:600;">PostgreSQL</span>
-                            </div>
-                            <p class="text-muted small mb-3">Quản lý schema, bảng sản phẩm, đơn hàng, người dùng và tạo bản sao lưu snapshot định kỳ.</p>
+                <div class="col-md-4">
+                    <div class="p-3 border h-100" style="background:#FAFBFD;">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span class="badge bg-success" style="font-size:11px;">● Hoạt động</span>
+                            <strong class="text-dark" style="font-size:13.5px;">Supabase PostgreSQL</strong>
                         </div>
-                        <div>
-                            <a href="https://supabase.com/dashboard" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary w-100 d-flex align-items-center justify-content-center gap-2" style="height:38px; font-size:13px; font-weight:500;">
-                                Mở Supabase Dashboard <i class="bi bi-box-arrow-up-right"></i>
-                            </a>
-                        </div>
+                        <p class="text-muted small mb-0">Cơ sở dữ liệu chính — Singapore. Kết nối qua Connection String cấu hình trong appsettings.</p>
                     </div>
                 </div>
-
-                <div class="col-md-6">
-                    <div class="p-3 border d-flex flex-column justify-content-between h-100" style="background:#F8FAFC;">
-                        <div>
-                            <div class="d-flex align-items-center justify-content-between mb-2">
-                                <span class="fw-bold text-dark" style="font-size:14px;">Lưu trữ Hosting Somee</span>
-                                <span class="badge" style="background:#EBF1FF; color:#315EFB; font-weight:600;">File Server</span>
-                            </div>
-                            <p class="text-muted small mb-3">Quản lý các tệp hình ảnh sản phẩm, ảnh đại diện tài khoản và cấu hình web.config trên hosting.</p>
+                <div class="col-md-4">
+                    <div class="p-3 border h-100" style="background:#FAFBFD;">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span class="badge bg-success" style="font-size:11px;">● Hoạt động</span>
+                            <strong class="text-dark" style="font-size:13.5px;">Google Gemini API</strong>
                         </div>
-                        <div>
-                            <a href="https://somee.com/" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary w-100 d-flex align-items-center justify-content-center gap-2" style="height:38px; font-size:13px; font-weight:500;">
-                                Mở Somee Control Panel <i class="bi bi-box-arrow-up-right"></i>
-                            </a>
-                        </div>
+                        <p class="text-muted small mb-0">Dịch vụ AI tư vấn sản phẩm — Mô hình gemini-2.0-flash. Xác thực bằng API Key.</p>
                     </div>
                 </div>
-            </div>
-
-            <div class="alert alert-light border mt-3 mb-0 small text-muted d-flex align-items-center">
-                <i class="bi bi-shield-lock me-2 text-primary fs-5"></i>
-                <span>Ghi chú an ninh: Hệ thống không lưu trữ hoặc hiển thị thông tin kết nối nhạy cảm (Connection Strings, Secret Keys) trên giao diện quản trị này.</span>
+                <div class="col-md-4">
+                    <div class="p-3 border h-100" style="background:#FAFBFD;">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <span class="badge bg-success" style="font-size:11px;">● Hoạt động</span>
+                            <strong class="text-dark" style="font-size:13.5px;">VNPay Gateway</strong>
+                        </div>
+                        <p class="text-muted small mb-0">Cổng thanh toán trực tuyến. Hỗ trợ QR, ATM, Thẻ quốc tế. Kết nối qua HashSecret &amp; TmnCode.</p>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
@@ -126,7 +253,7 @@
         <div class="p-3 border-bottom">
             <div class="d-flex align-items-center gap-2">
                 <i class="bi bi-arrow-repeat text-primary fs-5"></i>
-                <h5 class="fw-bold mb-0" style="font-size: 15px; color: #172033;">Quy trình chuẩn khi nâng cấp & cập nhật hệ thống</h5>
+                <h5 class="fw-bold mb-0" style="font-size: 15px; color: #172033;">Quy trình chuẩn khi nâng cấp &amp; cập nhật hệ thống</h5>
             </div>
             <small class="text-muted d-block mt-1">Các bước bắt buộc dành cho đội ngũ kỹ thuật khi phát hành bản vá</small>
         </div>
@@ -162,4 +289,801 @@
             </div>
         </div>
     </div>
+
+    <!-- =========================================================
+
+         4. CẤU HÌNH LIÊN HỆ NHANH
+    ========================================================== -->
+    <div class="bg-white border mb-4" id="contactSettingsCard">
+        <div class="p-3 border-bottom">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-telephone-fill text-primary fs-5"></i>
+                <h5 class="fw-bold mb-0" style="font-size: 15px; color: #172033;">Cấu hình Liên hệ nhanh</h5>
+            </div>
+            <small class="text-muted d-block mt-1">Quản lý Hotline, Zalo OA và Facebook Messenger — thứ tự và trạng thái hiển thị trên website</small>
+        </div>
+        <div class="p-3">
+            <div class="row g-4 align-items-start">
+
+                <!-- Cột trái: form cấu hình (Tỷ lệ mở rộng ~75-80%) -->
+                <div class="col-lg-9 col-xl-9">
+                    <form asp-controller="System" asp-action="ContactSettings" asp-area="Admin" method="post" id="contactForm">
+                        @Html.AntiForgeryToken()
+
+                        <!-- Bật/tắt toàn bộ cụm -->
+                        <div class="d-flex align-items-center gap-3 mb-3 p-3 border" style="background:#F8F9FA; border-radius:6px;">
+                            <div class="form-check form-switch mb-0">
+                                <input class="form-check-input" type="checkbox" id="isEnabledSwitch"
+                                       name="IsEnabled" value="true" @(contact.IsEnabled ? "checked" : "")
+                                       style="cursor:pointer;" onchange="updateContactPreview()">
+                                <input type="hidden" name="IsEnabled" value="false" />
+                                <label class="form-check-label fw-semibold text-nowrap" for="isEnabledSwitch" style="font-size:14px;">
+                                    Hiển thị cụm liên hệ nhanh trên website
+                                </label>
+                            </div>
+                            <span class="text-muted small d-none d-md-inline">— Tắt để ẩn toàn bộ Hotline, Zalo, Messenger</span>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <!-- Hotline -->
+                            <div class="col-md-4">
+                                <div class="p-3 border h-100" style="background:#FAFBFD; border-radius:6px;">
+                                    <div class="d-flex align-items-center justify-content-between mb-2 gap-1 flex-nowrap">
+                                        <div class="d-flex align-items-center gap-1 text-nowrap">
+                                            <i class="bi bi-telephone-fill text-success fs-5"></i>
+                                            <strong style="font-size:13.5px;">Hotline</strong>
+                                        </div>
+                                        <div class="form-check form-switch mb-0 text-nowrap">
+                                            <input class="form-check-input" type="checkbox" id="showHotline"
+                                                   name="ShowHotline" value="true" @(contact.ShowHotline ? "checked" : "")
+                                                   onchange="updateContactPreview()">
+                                            <input type="hidden" name="ShowHotline" value="false" />
+                                            <label class="form-check-label small text-muted text-nowrap" for="showHotline">Hiển thị</label>
+                                        </div>
+                                    </div>
+                                    <div class="input-group">
+                                        <span class="input-group-text px-2" style="font-size:12px;">tel:</span>
+                                        <input type="text" class="form-control" name="Hotline" id="hotlineInput"
+                                               value="@contact.Hotline" placeholder="1800 2005" style="font-size:13.5px;"
+                                               oninput="updateContactPreview()">
+                                    </div>
+                                    <div class="mt-2">
+                                        @if (string.IsNullOrWhiteSpace(contact.Hotline) && contact.ShowHotline)
+                                        {
+                                            <span class="badge bg-warning text-dark"><i class="bi bi-exclamation-triangle me-1"></i>Chưa cấu hình</span>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(contact.Hotline))
+                                        {
+                                            <a href="tel:@contact.Hotline.Replace(" ", "")" target="_blank"
+                                               class="btn btn-sm btn-outline-secondary" style="font-size:11px;">
+                                                <i class="bi bi-box-arrow-up-right me-1"></i>Kiểm tra
+                                            </a>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Zalo -->
+                            <div class="col-md-4">
+                                <div class="p-3 border h-100" style="background:#FAFBFD; border-radius:6px;">
+                                    <div class="d-flex align-items-center justify-content-between mb-2 gap-1 flex-nowrap">
+                                        <div class="d-flex align-items-center gap-1 text-nowrap">
+                                            <i class="bi bi-chat-dots-fill text-info fs-5"></i>
+                                            <strong style="font-size:13.5px;">Zalo OA</strong>
+                                            <button type="button" class="btn btn-link p-0 text-muted ms-1" 
+                                                    data-bs-toggle="modal" data-bs-target="#zaloHelpModal" 
+                                                    data-bs-toggle-tooltip="tooltip" title="Hướng dẫn lấy liên kết"
+                                                    style="line-height:1; vertical-align:middle;" aria-label="Hướng dẫn lấy liên kết Zalo OA">
+                                                <i class="bi bi-question-circle" style="font-size:13px;"></i>
+                                            </button>
+                                        </div>
+                                        <div class="form-check form-switch mb-0 text-nowrap">
+                                            <input class="form-check-input" type="checkbox" id="showZalo"
+                                                   name="ShowZalo" value="true" @(contact.ShowZalo ? "checked" : "")
+                                                   onchange="updateContactPreview()">
+                                            <input type="hidden" name="ShowZalo" value="false" />
+                                            <label class="form-check-label small text-muted text-nowrap" for="showZalo">Hiển thị</label>
+                                        </div>
+                                    </div>
+                                    <input type="url" class="form-control" name="ZaloUrl" id="zaloInput"
+                                           value="@contact.ZaloUrl" placeholder="https://zalo.me/0xxxxxxxxx"
+                                           style="font-size:13.5px;" oninput="updateContactPreview()">
+                                    <div class="mt-2">
+                                        @if (string.IsNullOrWhiteSpace(contact.ZaloUrl) && contact.ShowZalo)
+                                        {
+                                            <span class="badge bg-warning text-dark"><i class="bi bi-exclamation-triangle me-1"></i>Chưa cấu hình</span>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(contact.ZaloUrl))
+                                        {
+                                            <a href="@contact.ZaloUrl" target="_blank" rel="noopener noreferrer"
+                                               class="btn btn-sm btn-outline-secondary" style="font-size:11px;">
+                                                <i class="bi bi-box-arrow-up-right me-1"></i>Kiểm tra
+                                            </a>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Messenger -->
+                            <div class="col-md-4">
+                                <div class="p-3 border h-100" style="background:#FAFBFD; border-radius:6px;">
+                                    <div class="d-flex align-items-center justify-content-between mb-2 gap-1 flex-nowrap">
+                                        <div class="d-flex align-items-center gap-1 text-nowrap">
+                                            <i class="bi bi-messenger text-primary fs-5"></i>
+                                            <strong style="font-size:13.5px;">Messenger</strong>
+                                            <button type="button" class="btn btn-link p-0 text-muted ms-1" 
+                                                    data-bs-toggle="modal" data-bs-target="#messengerHelpModal" 
+                                                    data-bs-toggle-tooltip="tooltip" title="Hướng dẫn lấy liên kết"
+                                                    style="line-height:1; vertical-align:middle;" aria-label="Hướng dẫn lấy liên kết Messenger">
+                                                <i class="bi bi-question-circle" style="font-size:13px;"></i>
+                                            </button>
+                                        </div>
+                                        <div class="form-check form-switch mb-0 text-nowrap">
+                                            <input class="form-check-input" type="checkbox" id="showMessenger"
+                                                   name="ShowMessenger" value="true" @(contact.ShowMessenger ? "checked" : "")
+                                                   onchange="updateContactPreview()">
+                                            <input type="hidden" name="ShowMessenger" value="false" />
+                                            <label class="form-check-label small text-muted text-nowrap" for="showMessenger">Hiển thị</label>
+                                        </div>
+                                    </div>
+                                    <input type="url" class="form-control" name="MessengerUrl" id="messengerInput"
+                                           value="@contact.MessengerUrl" placeholder="https://m.me/yourpage"
+                                           style="font-size:13.5px;" oninput="updateContactPreview()">
+                                    <div class="mt-2">
+                                        @if (string.IsNullOrWhiteSpace(contact.MessengerUrl) && contact.ShowMessenger)
+                                        {
+                                            <span class="badge bg-warning text-dark"><i class="bi bi-exclamation-triangle me-1"></i>Chưa cấu hình</span>
+                                        }
+                                        else if (!string.IsNullOrWhiteSpace(contact.MessengerUrl))
+                                        {
+                                            <a href="@contact.MessengerUrl" target="_blank" rel="noopener noreferrer"
+                                               class="btn btn-sm btn-outline-secondary" style="font-size:11px;">
+                                                <i class="bi bi-box-arrow-up-right me-1"></i>Kiểm tra
+                                            </a>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Thứ tự kênh -->
+                        <div class="mb-3">
+                            <label class="fw-semibold text-dark mb-2 d-block" style="font-size:13.5px;">
+                                <i class="bi bi-sort-numeric-down me-1 text-primary"></i>Thứ tự hiển thị kênh liên hệ
+                                <span class="text-muted fw-normal" style="font-size:12px;">(kéo thả để sắp xếp — Chatbot luôn ở dưới cùng)</span>
+                            </label>
+                            <ul id="channelOrderList" class="list-unstyled mb-0" style="max-width:340px;">
+                                @{
+                                    var chOrder = contact.ChannelOrder ?? new List<string> { "hotline", "zalo", "messenger" };
+                                    var chLabels = new Dictionary<string, (string icon, string label, string cssClass)>
+                                    {
+                                        ["hotline"]   = ("bi-telephone-fill text-success", "Hotline",           "cpv-hotline"),
+                                        ["zalo"]      = ("bi-chat-dots-fill text-info",    "Zalo OA",           "cpv-zalo"),
+                                        ["messenger"] = ("bi-messenger text-primary",      "Facebook Messenger","cpv-messenger")
+                                    };
+                                }
+                                @for (int i = 0; i < chOrder.Count; i++)
+                                {
+                                    var key = chOrder[i];
+                                    if (!chLabels.ContainsKey(key)) continue;
+                                    var (icon, lbl, _) = chLabels[key];
+                                    <li class="channel-order-item d-flex align-items-center gap-2 p-2 border mb-2"
+                                        data-key="@key" style="background:#FAFBFD; border-radius:6px;">
+                                        <i class="bi bi-grip-vertical drag-handle fs-5"></i>
+                                        <i class="bi @icon fs-6"></i>
+                                        <span style="font-size:13.5px; font-weight:500;">@lbl</span>
+                                        <input type="hidden" name="ChannelOrder" value="@key" class="channel-order-hidden">
+                                        <div class="ms-auto d-flex gap-1">
+                                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 btn-move-up"
+                                                    style="font-size:11px;" title="Lên">↑</button>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 btn-move-down"
+                                                    style="font-size:11px;" title="Xuống">↓</button>
+                                        </div>
+                                    </li>
+                                }
+                                <!-- Chatbot luôn cố định ở dưới cùng, không sortable -->
+                                <li class="d-flex align-items-center gap-2 p-2 border mb-2"
+                                    style="background:#EDE9FE; border-radius:6px; opacity:.8; cursor:not-allowed;"
+                                    title="Chatbot luôn hiển thị dưới cùng">
+                                    <i class="bi bi-lock-fill text-muted" style="font-size:13px;"></i>
+                                    <i class="bi bi-robot text-purple fs-6" style="color:#7C3AED;"></i>
+                                    <span style="font-size:13.5px; font-weight:500; color:#7C3AED;">Trợ lý AI EMUA</span>
+                                    <span class="ms-auto badge" style="background:#EDE9FE; color:#7C3AED; font-size:10px; border:1px solid #DDD6FE;">Cố định</span>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <div class="d-flex gap-2 flex-wrap">
+                            <button type="submit" class="btn btn-primary btn-save-contact" style="font-size:13.5px;">
+                                <i class="bi bi-save me-1"></i><span>Lưu cấu hình liên hệ</span>
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" style="font-size:13.5px;" onclick="location.reload()">
+                                <i class="bi bi-x me-1"></i>Hủy
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Cột phải: xem trước thu gọn (Tỷ lệ ~20-25%) -->
+                <div class="col-lg-3 col-xl-3">
+                    <div class="contact-preview-wrap p-3" id="contactPreviewPanel" style="min-height: 220px;">
+                        <div style="font-size:11px; font-weight:700; color:#64748B; text-transform:uppercase; letter-spacing:.05em; margin-bottom:12px; align-self:flex-start;">
+                            <i class="bi bi-eye me-1"></i>Vị trí thực tế
+                        </div>
+                        <div id="contactPreviewButtons" style="display:flex; flex-direction:column; align-items:flex-end; gap:10px; width:100%;">
+                            <!-- Được sinh bởi JS -->
+                        </div>
+                        <div style="font-size:10.5px; color:#94A3B8; margin-top:8px; align-self:flex-end; text-align:right;">
+                            <i class="bi bi-pin-angle me-1"></i>Góc dưới bên phải website
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+
+         5. QUẢN LÝ BỐ CỤC TRANG CHỦ
+    ========================================================== -->
+    <div class="bg-white border mb-4" id="homeLayoutCard">
+        <div class="p-3 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div>
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-layout-text-window-reverse text-primary fs-5"></i>
+                    <h5 class="fw-bold mb-0" style="font-size: 15px; color: #172033;">Quản lý Bố cục Trang chủ</h5>
+                    <span class="badge bg-warning text-dark d-none" id="unsavedBadge" style="font-size:10px;">
+                        <i class="bi bi-pencil me-1"></i>Chưa lưu
+                    </span>
+                </div>
+                <small class="text-muted d-block mt-1">Sắp xếp thứ tự và bật/tắt các khu vực — thay đổi chỉ áp dụng sau khi nhấn <strong>Lưu bố cục</strong></small>
+            </div>
+            <form asp-controller="System" asp-action="ResetHomeLayout" asp-area="Admin" method="post" class="mb-0" id="resetLayoutForm">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="btn btn-sm btn-outline-danger" id="btnResetLayout" style="font-size:12px;">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i>Khôi phục mặc định
+                </button>
+            </form>
+        </div>
+        <div class="p-3">
+            <div class="row g-4">
+
+                <!-- Cột trái: danh sách section -->
+                <div class="col-lg-6">
+                    <form asp-controller="System" asp-action="SaveHomeLayout" asp-area="Admin" method="post" id="homeLayoutForm">
+                        @Html.AntiForgeryToken()
+                        @{
+                            var sections = homeLayout.Sections.OrderBy(s => s.DisplayOrder).ToList();
+                        }
+
+                        <ul id="sectionOrderList" class="list-unstyled mb-3">
+                            @for (int i = 0; i < sections.Count; i++)
+                            {
+                                var sec = sections[i];
+                                <li class="section-order-item d-flex align-items-center gap-2 p-2 border mb-2"
+                                    data-seckey="@sec.SectionKey"
+                                    data-secname="@sec.DisplayName"
+                                    data-secinitial="@(sec.IsEnabled ? "1" : "0")"
+                                    style="background:#FAFBFD; border-radius:6px;">
+
+                                    <i class="bi bi-grip-vertical drag-handle fs-5"></i>
+
+                                    <span class="badge bg-light text-secondary border section-idx-badge" style="font-size:11px; width:22px; height:22px; display:inline-flex; align-items:center; justify-content:center; border-radius:50%;">@(i + 1)</span>
+
+                                    <div class="form-check form-switch mb-0 flex-shrink-0">
+                                        <input class="form-check-input section-enabled-cb" type="checkbox"
+                                               name="sections[@i].IsEnabled" value="true"
+                                               id="sec_enabled_@i" @(sec.IsEnabled ? "checked" : "")
+                                               onchange="markLayoutDirty(); updateLayoutPreview();">
+                                        <input type="hidden" name="sections[@i].IsEnabled" value="false" class="section-enabled-hidden" />
+                                    </div>
+
+                                    <div class="flex-grow-1" style="min-width:0;">
+                                        <div class="fw-semibold text-dark" style="font-size:13px;">@sec.DisplayName</div>
+                                        <div class="text-muted text-truncate" style="font-size:11px;">@sec.Description</div>
+                                    </div>
+
+                                    <input type="hidden" name="sections[@i].SectionKey" value="@sec.SectionKey">
+                                    <input type="hidden" name="sections[@i].DisplayOrder" value="@i" class="section-order-hidden">
+
+                                    <div class="d-flex gap-1 flex-shrink-0">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 btn-sec-up"
+                                                style="font-size:11px;" title="Lên">↑</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 btn-sec-down"
+                                                style="font-size:11px;" title="Xuống">↓</button>
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+
+                        <div class="alert alert-light border small text-muted d-flex align-items-center gap-2 mb-3">
+                            <i class="bi bi-info-circle text-primary"></i>
+                            <span>Kéo thả hoặc dùng nút ↑↓ để thay đổi thứ tự. Toggle để bật/tắt từng khu vực.</span>
+                        </div>
+
+                        <div class="d-flex gap-2 flex-wrap">
+                            <button type="submit" class="btn btn-primary btn-save-layout" style="font-size:13.5px;">
+                                <i class="bi bi-save me-1"></i><span>Lưu bố cục</span>
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" style="font-size:13.5px;" id="btnCancelLayout">
+                                <i class="bi bi-x me-1"></i>Hủy thay đổi
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Cột phải: preview trang chủ -->
+                <div class="col-lg-6">
+                    <div class="preview-panel">
+                        <div class="preview-panel-title"><i class="bi bi-eye me-1"></i>Xem trước bố cục trang chủ</div>
+                        <div class="preview-screen">
+                            <div class="preview-topbar">
+                                <span style="background:#EF4444;"></span>
+                                <span style="background:#F59E0B;"></span>
+                                <span style="background:#22C55E;"></span>
+                                <span style="font-size:9px; color:#94A3B8; margin-left:4px; flex:1; text-align:center;">emua-shop.somee.com</span>
+                            </div>
+                            <div id="layoutPreview" style="padding:4px 2px;">
+                                <!-- sinh bởi JS -->
+                            </div>
+                        </div>
+                        <p class="text-muted mt-2 mb-0" style="font-size:10px; text-align:center;">
+                            <i class="bi bi-info-circle me-1"></i>Mô phỏng — thay đổi chỉ áp dụng sau khi lưu
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         MODAL HƯỚNG DẪN CẤU HÌNH ZALO OA
+
+    ========================================================== -->
+    <div class="modal fade" id="zaloHelpModal" tabindex="-1" aria-labelledby="zaloHelpModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header border-bottom pb-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="rounded-circle d-flex align-items-center justify-content-center" style="width:32px; height:32px; background:#E0F2FE; color:#0284C7;">
+                            <i class="bi bi-chat-dots-fill"></i>
+                        </div>
+                        <h5 class="modal-title fw-bold fs-6 mb-0" id="zaloHelpModalLabel" style="color:#172033;">
+                            Hướng dẫn cấu hình Zalo Official Account
+                        </h5>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body p-4 text-dark" style="font-size:13.5px; line-height:1.6;">
+                    <!-- Trường hợp 1 -->
+                    <div class="mb-4">
+                        <h6 class="fw-bold text-primary mb-2 d-flex align-items-center gap-1">
+                            <i class="bi bi-check-circle-fill fs-6 text-success"></i> Trường hợp 1: Đã có Zalo OA
+                        </h6>
+                        <ol class="ps-3 mb-2 text-muted">
+                            <li class="mb-1">Truy cập <a href="https://oa.zalo.me/" target="_blank" rel="noopener noreferrer" class="text-primary fw-medium">https://oa.zalo.me/ <i class="bi bi-box-arrow-up-right small"></i></a>.</li>
+                            <li class="mb-1">Đăng nhập tài khoản quản lý OA của cửa hàng.</li>
+                            <li class="mb-1">Chọn Official Account của cửa hàng cần tích hợp.</li>
+                            <li class="mb-1">Tìm và sao chép <strong>liên kết chia sẻ Official Account</strong> (dạng <code>https://zalo.me/{OA_ID}</code>).</li>
+                            <li class="mb-1">Dán liên kết vào ô <strong>Zalo URL</strong> trong EMUA.</li>
+                            <li class="mb-1">Bấm nút <strong>Kiểm tra</strong> để xác nhận liên kết mở đúng tài khoản trên thiết bị.</li>
+                            <li>Bật công tắc <strong>Hiển thị</strong> và bấm <strong>Lưu cấu hình liên hệ</strong>.</li>
+                        </ol>
+                    </div>
+
+                    <!-- Trường hợp 2 -->
+                    <div class="mb-4">
+                        <h6 class="fw-bold text-primary mb-2 d-flex align-items-center gap-1">
+                            <i class="bi bi-plus-circle-fill fs-6 text-info"></i> Trường hợp 2: Chưa có Zalo OA
+                        </h6>
+                        <ol class="ps-3 mb-2 text-muted">
+                            <li class="mb-1">Truy cập trang quản trị Zalo OA: <a href="https://oa.zalo.me/" target="_blank" rel="noopener noreferrer" class="text-primary fw-medium">oa.zalo.me <i class="bi bi-box-arrow-up-right small"></i></a>.</li>
+                            <li class="mb-1">Đăng ký Official Account mới cho cửa hàng (chọn loại tài khoản Doanh nghiệp).</li>
+                            <li class="mb-1">Hoàn thiện thông tin nhận diện thương hiệu và xác thực theo yêu cầu của Zalo.</li>
+                            <li>Lấy liên kết chia sẻ Official Account sau khi tài khoản đã được kích hoạt sẵn sàng.</li>
+                        </ol>
+                    </div>
+
+                    <!-- Định dạng mẫu -->
+                    <div class="p-3 border rounded-3 bg-light mb-3">
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <span class="small fw-semibold text-secondary">Định dạng tham khảo:</span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 btn-copy-sample" data-copy="https://zalo.me/18002005" style="font-size:11px;">
+                                <i class="bi bi-clipboard me-1"></i>Sao chép mẫu
+                            </button>
+                        </div>
+                        <code class="text-primary fw-semibold" style="font-size:13px;">https://zalo.me/{OA_ID}</code>
+                    </div>
+
+                    <div class="alert alert-warning py-2 px-3 small mb-0 d-flex align-items-center gap-2">
+                        <i class="bi bi-exclamation-triangle-fill flex-shrink-0 text-warning"></i>
+                        <span><strong>Lưu ý:</strong> Không tự động lấy số Hotline để làm đường dẫn Zalo OA vì OA cần được xác thực ID doanh nghiệp trên hệ sinh thái Zalo.</span>
+                    </div>
+                </div>
+                <div class="modal-footer border-top justify-content-between">
+                    <a href="https://oa.zalo.me/" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-box-arrow-up-right me-1"></i>Truy cập Zalo OA
+                    </a>
+                    <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">Đóng</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================
+         MODAL HƯỚNG DẪN CẤU HÌNH FACEBOOK MESSENGER
+    ========================================================== -->
+    <div class="modal fade" id="messengerHelpModal" tabindex="-1" aria-labelledby="messengerHelpModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header border-bottom pb-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="rounded-circle d-flex align-items-center justify-content-center" style="width:32px; height:32px; background:#EDE9FE; color:#7C3AED;">
+                            <i class="bi bi-messenger"></i>
+                        </div>
+                        <h5 class="modal-title fw-bold fs-6 mb-0" id="messengerHelpModalLabel" style="color:#172033;">
+                            Hướng dẫn cấu hình Facebook Messenger
+                        </h5>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <div class="modal-body p-4 text-dark" style="font-size:13.5px; line-height:1.6;">
+                    <!-- Trường hợp 1 -->
+                    <div class="mb-4">
+                        <h6 class="fw-bold text-primary mb-2 d-flex align-items-center gap-1">
+                            <i class="bi bi-check-circle-fill fs-6 text-success"></i> Trường hợp 1: Đã có Fanpage
+                        </h6>
+                        <ol class="ps-3 mb-2 text-muted">
+                            <li class="mb-1">Truy cập Fanpage Facebook chính thức của cửa hàng.</li>
+                            <li class="mb-1">Xác định <strong>Username</strong> (tên người dùng đặt sau <code>facebook.com/...</code>) hoặc <strong>Page ID</strong> của trang.</li>
+                            <li class="mb-1">Vào phần Cài đặt trang để kiểm tra Fanpage đã cho phép người dùng gửi tin nhắn.</li>
+                            <li class="mb-1">Tạo liên kết chuyển hướng theo định dạng: <code>https://m.me/{username-hoặc-page-id}</code>.</li>
+                            <li class="mb-1">Dán liên kết vào ô <strong>Messenger URL</strong> trong EMUA.</li>
+                            <li class="mb-1">Bấm nút <strong>Kiểm tra</strong> để xác nhận mở đúng cuộc trò chuyện.</li>
+                            <li>Bật công tắc <strong>Hiển thị</strong> và bấm <strong>Lưu cấu hình liên hệ</strong>.</li>
+                        </ol>
+                    </div>
+
+                    <!-- Trường hợp 2 -->
+                    <div class="mb-4">
+                        <h6 class="fw-bold text-primary mb-2 d-flex align-items-center gap-1">
+                            <i class="bi bi-plus-circle-fill fs-6 text-info"></i> Trường hợp 2: Chưa có Fanpage
+                        </h6>
+                        <ol class="ps-3 mb-2 text-muted">
+                            <li class="mb-1">Truy cập Facebook và tiến hành tạo trang Fanpage mới cho cửa hàng.</li>
+                            <li class="mb-1">Hoàn thiện thông tin giới thiệu, ảnh đại diện và ảnh bìa thương hiệu.</li>
+                            <li class="mb-1">Bật chức năng nhắn tin công khai cho khách hàng.</li>
+                            <li>Lấy Username nhận diện hoặc lấy Page ID số để tạo liên kết Messenger chia sẻ.</li>
+                        </ol>
+                    </div>
+
+                    <!-- Định dạng mẫu -->
+                    <div class="p-3 border rounded-3 bg-light mb-3">
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <span class="small fw-semibold text-secondary">Định dạng tham khảo:</span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 btn-copy-sample" data-copy="https://m.me/emuatechstore" style="font-size:11px;">
+                                <i class="bi bi-clipboard me-1"></i>Sao chép mẫu
+                            </button>
+                        </div>
+                        <code class="text-primary fw-semibold" style="font-size:13px;">https://m.me/{username-hoặc-page-id}</code>
+                    </div>
+
+                    <div class="alert alert-warning py-2 px-3 small mb-0 d-flex align-items-center gap-2">
+                        <i class="bi bi-exclamation-triangle-fill flex-shrink-0 text-warning"></i>
+                        <span><strong>Lưu ý:</strong> Không tự tạo username hoặc Page ID giả định vì khách hàng sẽ gặp lỗi khi nhắn tin nếu Fanpage không tồn tại.</span>
+                    </div>
+                </div>
+                <div class="modal-footer border-top justify-content-between">
+                    <a href="https://www.facebook.com/pages/create/" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-sm">
+                        <i class="bi bi-plus-circle me-1"></i>Tạo trang Facebook
+                    </a>
+                    <button type="button" class="btn btn-secondary btn-sm px-3" data-bs-dismiss="modal">Đóng</button>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
+
+@section Scripts {
+<!-- SortableJS CDN (nhẹ ~15KB) -->
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+<script>
+// ============================================================
+// CONFIG DỮ LIỆU BAN ĐẦU (inject từ server)
+// ============================================================
+const SECTION_META = {
+    hero:             { label:'Hero Banner &amp; Danh mục nhanh', icon:'bi-house-fill',          cls:'ps-hero'       },
+    flash_sale:       { label:'Flash Sale giá sốc',              icon:'bi-lightning-charge-fill', cls:'ps-flash'      },
+    categories:       { label:'Danh mục nổi bật',                icon:'bi-grid-fill',             cls:'ps-categories' },
+    featured_products:{ label:'Sản phẩm nổi bật',                icon:'bi-star-fill',             cls:'ps-featured'   },
+    ai_advisor:       { label:'Trợ lý tư vấn AI EMUA',           icon:'bi-robot',                 cls:'ps-ai'         },
+    commitments:      { label:'Cam kết dịch vụ',                  icon:'bi-shield-check-fill',     cls:'ps-commit'     },
+    brands:           { label:'Thương hiệu đối tác',              icon:'bi-award-fill',            cls:'ps-brands'     }
+};
+
+const CHANNEL_META = {
+    hotline:   { label:'Hotline',   cls:'cpv-hotline',   icon:'bi-telephone-fill' },
+    zalo:      { label:'Zalo OA',   cls:'cpv-zalo',      icon:'bi-chat-dots-fill' },
+    messenger: { label:'Messenger', cls:'cpv-messenger',  icon:'bi-messenger'      }
+};
+
+// ============================================================
+// TRẠNG THÁI "CHƯA LƯU" (layout)
+// ============================================================
+let _layoutDirty = false;
+
+function markLayoutDirty() {
+    _layoutDirty = true;
+    document.getElementById('unsavedBadge').classList.remove('d-none');
+    document.getElementById('unsavedBadge').classList.add('show');
+}
+
+function clearLayoutDirty() {
+    _layoutDirty = false;
+    document.getElementById('unsavedBadge').classList.add('d-none');
+    document.getElementById('unsavedBadge').classList.remove('show');
+}
+
+// Cảnh báo khi rời trang chưa lưu
+window.addEventListener('beforeunload', function(e) {
+    if (_layoutDirty) {
+        e.preventDefault();
+        e.returnValue = 'Bạn có thay đổi bố cục chưa được lưu. Rời trang?';
+    }
+});
+
+// ============================================================
+// SORTABLE — Section (Bố cục trang chủ)
+// ============================================================
+const sectionList = document.getElementById('sectionOrderList');
+Sortable.create(sectionList, {
+    animation: 150,
+    handle: '.drag-handle',
+    ghostClass: 'sortable-ghost',
+    chosenClass: 'sortable-chosen',
+    onEnd: function() {
+        rebuildSectionInputs();
+        markLayoutDirty();
+        updateLayoutPreview();
+    }
+});
+
+// Nút ↑↓ cho section
+sectionList.addEventListener('click', function(e) {
+    var btn = e.target.closest('.btn-sec-up, .btn-sec-down');
+    if (!btn) return;
+    var li = btn.closest('li');
+    if (btn.classList.contains('btn-sec-up')) {
+        var prev = li.previousElementSibling;
+        if (prev) sectionList.insertBefore(li, prev);
+    } else {
+        var next = li.nextElementSibling;
+        if (next) sectionList.insertBefore(next, li);
+    }
+    rebuildSectionInputs();
+    markLayoutDirty();
+    updateLayoutPreview();
+});
+
+function rebuildSectionInputs() {
+    var items = sectionList.querySelectorAll('.section-order-item');
+    items.forEach(function(li, idx) {
+        // Cập nhật số thứ tự hiển thị
+        var badge = li.querySelector('.section-idx-badge');
+        if (badge) badge.textContent = (idx + 1);
+
+        // Rename all inputs belonging to this row with sections[idx] prefix
+        li.querySelectorAll('input[name]').forEach(function(inp) {
+            inp.name = inp.name.replace(/sections\[\d+\]/, 'sections[' + idx + ']');
+        });
+
+        // Update ID of checkbox for accessibility
+        var cb = li.querySelector('.section-enabled-cb');
+        if (cb) cb.id = 'sec_enabled_' + idx;
+
+        // Update display order value
+        var orderHidden = li.querySelector('.section-order-hidden');
+        if (orderHidden) orderHidden.value = idx;
+    });
+}
+
+// ============================================================
+// PREVIEW — Bố cục trang chủ
+// ============================================================
+function updateLayoutPreview() {
+    var preview = document.getElementById('layoutPreview');
+    var items = sectionList.querySelectorAll('.section-order-item');
+    var html = '';
+    items.forEach(function(li) {
+        var key = li.dataset.seckey;
+        var enabled = li.querySelector('.section-enabled-cb').checked;
+        var meta = SECTION_META[key] || { label: key, icon:'bi-square', cls:'ps-brands' };
+        html += '<div class="preview-section-block ' + meta.cls + (enabled ? '' : ' disabled') + '">';
+        html += '<i class="bi ' + meta.icon + '"></i>';
+        html += '<span>' + meta.label + '</span>';
+        if (!enabled) html += '<span class="ms-auto" style="font-size:9px;opacity:.6;">Ẩn</span>';
+        html += '</div>';
+    });
+    preview.innerHTML = html;
+}
+
+// ============================================================
+// NÚT HỦY THAY ĐỔI BỐ CỤC (restore DOM về server state)
+// ============================================================
+// Lưu snapshot ban đầu khi trang load
+var _initialLayoutHTML = '';
+window.addEventListener('DOMContentLoaded', function() {
+    _initialLayoutHTML = sectionList.innerHTML;
+    // Render preview lần đầu
+    updateLayoutPreview();
+    // Render contact preview lần đầu
+    updateContactPreview();
+    // Khởi sortable channel
+    initChannelSortable();
+
+    // Khởi tạo Bootstrap Tooltip cho các nút trợ giúp
+    if (typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
+        var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle-tooltip="tooltip"]'));
+        tooltipTriggerList.forEach(function (tooltipTriggerEl) {
+            new bootstrap.Tooltip(tooltipTriggerEl);
+        });
+    }
+
+    // Xử lý nút sao chép URL mẫu trong Modal hướng dẫn
+    document.querySelectorAll('.btn-copy-sample').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var textToCopy = this.getAttribute('data-copy');
+            if (navigator.clipboard && textToCopy) {
+                var self = this;
+                var originalHtml = self.innerHTML;
+                navigator.clipboard.writeText(textToCopy).then(function() {
+                    self.classList.remove('btn-outline-secondary');
+                    self.classList.add('btn-success');
+                    self.innerHTML = '<i class="bi bi-check2 me-1"></i>Đã chép!';
+                    setTimeout(function() {
+                        self.classList.remove('btn-success');
+                        self.classList.add('btn-outline-secondary');
+                        self.innerHTML = originalHtml;
+                    }, 2000);
+                }).catch(function() {
+                    alert('Sao chép: ' + textToCopy);
+                });
+            }
+        });
+    });
+});
+
+document.getElementById('btnCancelLayout').addEventListener('click', function() {
+    if (!_layoutDirty) return;
+    if (!confirm('Hủy toàn bộ thay đổi bố cục chưa lưu?')) return;
+    sectionList.innerHTML = _initialLayoutHTML;
+    // Re-attach sortable events (SortableJS tự track DOM nên không cần reinit)
+    clearLayoutDirty();
+    updateLayoutPreview();
+});
+
+// Trước submit layout: sync inputs và ngăn submit trùng lặp
+document.getElementById('homeLayoutForm').addEventListener('submit', function(e) {
+    var btn = this.querySelector('.btn-save-layout');
+    if (btn && btn.disabled) {
+        e.preventDefault();
+        return;
+    }
+    rebuildSectionInputs();
+    clearLayoutDirty();
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Đang lưu...';
+    }
+});
+
+// Xử lý loading và chống bấm đúp cho Contact Form
+document.getElementById('contactForm').addEventListener('submit', function(e) {
+    var btn = this.querySelector('.btn-save-contact');
+    if (btn && btn.disabled) {
+        e.preventDefault();
+        return;
+    }
+    updateChannelHiddenInputs();
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Đang lưu...';
+    }
+});
+
+// ============================================================
+// XÁC NHẬN KHÔI PHỤC MẶC ĐỊNH
+// ============================================================
+document.getElementById('resetLayoutForm').addEventListener('submit', function(e) {
+    if (!confirm('Khôi phục bố cục trang chủ về mặc định? Thao tác này không thể hoàn tác.')) {
+        e.preventDefault();
+    } else {
+        clearLayoutDirty();
+    }
+});
+
+// ============================================================
+// SORTABLE — Thứ tự kênh liên hệ
+// ============================================================
+function initChannelSortable() {
+    var channelList = document.getElementById('channelOrderList');
+    Sortable.create(channelList, {
+        animation: 150,
+        handle: '.drag-handle',
+        ghostClass: 'sortable-ghost',
+        chosenClass: 'sortable-chosen',
+        // Chặn kéo item cố định (chatbot row không có class channel-order-item)
+        draggable: '.channel-order-item',
+        onEnd: function() {
+            updateChannelHiddenInputs();
+            updateContactPreview();
+        }
+    });
+}
+
+// Nút ↑↓ cho kênh
+var channelList = document.getElementById('channelOrderList');
+channelList.addEventListener('click', function(e) {
+    var btn = e.target.closest('.btn-move-up, .btn-move-down');
+    if (!btn) return;
+    var li = btn.closest('.channel-order-item');
+    if (!li) return;
+    if (btn.classList.contains('btn-move-up')) {
+        var prev = li.previousElementSibling;
+        if (prev && prev.classList.contains('channel-order-item')) channelList.insertBefore(li, prev);
+    } else {
+        var next = li.nextElementSibling;
+        if (next && next.classList.contains('channel-order-item')) channelList.insertBefore(next, li);
+    }
+    updateChannelHiddenInputs();
+    updateContactPreview();
+});
+
+function updateChannelHiddenInputs() {
+    channelList.querySelectorAll('.channel-order-item').forEach(function(li) {
+        li.querySelector('.channel-order-hidden').value = li.dataset.key;
+    });
+}
+
+// ============================================================
+// PREVIEW — Liên hệ nhanh
+// ============================================================
+function updateContactPreview() {
+    var container = document.getElementById('contactPreviewButtons');
+    var globalEnabled = document.getElementById('isEnabledSwitch').checked;
+
+    // Lấy thứ tự từ DOM hiện tại
+    var order = [];
+    channelList.querySelectorAll('.channel-order-item').forEach(function(li) {
+        order.push(li.dataset.key);
+    });
+
+    var showHotline = document.getElementById('showHotline').checked;
+    var showZalo    = document.getElementById('showZalo').checked;
+    var showMsgr    = document.getElementById('showMessenger').checked;
+    var hotlineVal  = document.getElementById('hotlineInput').value.trim();
+    var zaloVal     = document.getElementById('zaloInput').value.trim();
+    var msgrVal     = document.getElementById('messengerInput').value.trim();
+
+    var visMap = {
+        hotline:   globalEnabled && showHotline,
+        zalo:      globalEnabled && showZalo,
+        messenger: globalEnabled && showMsgr
+    };
+
+    var html = '';
+    order.forEach(function(key) {
+        var meta = CHANNEL_META[key];
+        if (!meta) return;
+        var active = visMap[key];
+        html += '<div class="cpv-btn ' + meta.cls + (active ? '' : ' disabled') + '" title="' + meta.label + '">';
+        html += '<i class="bi ' + meta.icon + '"></i>';
+        html += '</div>';
+    });
+    // Chatbot luôn ở dưới cùng
+    html += '<div class="cpv-btn cpv-chatbot" title="Trợ lý AI EMUA"><i class="bi bi-robot"></i></div>';
+
+    container.innerHTML = html;
+}
+</script>
+}

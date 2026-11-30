@@ -1,54 +1,194 @@
 @model EMua.ViewModels.ReviewCreateViewModel
+@using EMua.Helpers
 @{
-    ViewData["Title"] = "Đánh giá sản phẩm";
+    ViewData["Title"] = Model.IsEditMode ? "Chỉnh sửa đánh giá" : "Đánh giá sản phẩm";
+    var actionName = Model.IsEditMode ? "Edit" : "Create";
+    var productImg = ImageUrlHelper.FixImageUrl(Model.ProductImageUrl, checkPhysicalFile: true);
+    var quickChips = new[]
+    {
+        "Đúng mô tả",
+        "Chất lượng tốt",
+        "Giá hợp lý",
+        "Đóng gói cẩn thận",
+        "Giao hàng nhanh",
+        "Chưa như mong đợi"
+    };
+    const int MaxImages = 5;
 }
 
 <link rel="stylesheet" href="~/css/customer/review.css" asp-append-version="true" />
 
 <div class="customer-page container py-4">
-    <div class="form-panel narrow-panel mx-auto" style="max-width: 560px;">
-        <span class="eyebrow">YOUR EXPERIENCE</span>
-        <h1>Đánh giá sản phẩm</h1>
-        <p>Chia sẻ trải nghiệm để giúp khách hàng khác lựa chọn tốt hơn.</p>
+    <div class="form-panel narrow-panel mx-auto" style="max-width: 660px;">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <a asp-controller="Order" asp-action="Details" asp-route-id="@Model.OrderId" class="text-decoration-none small fw-semibold text-secondary">
+                <i class="bi bi-arrow-left me-1"></i>Quay lại đơn hàng #DH-@Model.OrderId
+            </a>
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                <i class="bi bi-patch-check-fill me-1"></i>Đã mua hàng tại EMUA
+            </span>
+        </div>
 
-        <form asp-action="Create" method="post" class="mt-3">
+        <span class="eyebrow">CUSTOMER REVIEW</span>
+        <h1 class="h3 fw-bold mb-1">@(Model.IsEditMode ? "Chỉnh sửa đánh giá sản phẩm" : "Đánh giá sản phẩm")</h1>
+        <p class="text-muted small mb-3">Chia sẻ trải nghiệm thực tế để giúp khách hàng khác lựa chọn chính xác hơn.</p>
+
+        <!-- Thông tin sản phẩm đã mua -->
+        <div class="d-flex align-items-center gap-3 p-3 rounded-3 border bg-light mb-3">
+            <img src="@productImg"
+                 alt="@Model.ProductName"
+                 style="width: 64px; height: 64px; object-fit: contain; background: #fff;"
+                 class="rounded border p-1 flex-shrink-0"
+                 onerror="this.onerror=null;this.src='/images/no-image.webp';" />
+            <div class="min-w-0 flex-grow-1">
+                <div class="fw-bold text-dark text-truncate">@Model.ProductName</div>
+                <div class="small text-muted">Phân loại: <strong class="text-dark">@Model.VariantLabel</strong></div>
+                @if (Model.ReviewDeadline.HasValue)
+                {
+                    <div class="small text-primary mt-1">
+                        <i class="bi bi-clock me-1"></i>
+                        @if (!string.IsNullOrEmpty(Model.RemainingText))
+                        {
+                            <span>Còn <strong>@Model.RemainingText</strong> (hạn cuối @Model.ReviewDeadline.Value.ToString("dd/MM/yyyy HH:mm"))</span>
+                        }
+                        else
+                        {
+                            <span>Hạn đánh giá: @Model.ReviewDeadline.Value.ToString("dd/MM/yyyy HH:mm")</span>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        @if (Model.IsEditMode)
+        {
+            <div class="alert alert-info d-flex align-items-center gap-2 py-2 mb-3 small">
+                <i class="bi bi-pencil-square"></i>
+                <span>Bạn đang chỉnh sửa đánh giá. Các thay đổi sẽ được ghi nhận tại thời điểm lưu.</span>
+            </div>
+        }
+
+        <form id="reviewForm" asp-action="@actionName" method="post" class="mt-3" novalidate enctype="multipart/form-data">
             @Html.AntiForgeryToken()
+            <input asp-for="ReviewId" type="hidden" />
+            <input asp-for="IsEditMode" type="hidden" />
             <input asp-for="ProductId" type="hidden" />
             <input asp-for="OrderId" type="hidden" />
+            <input asp-for="OrderDetailId" type="hidden" />
 
-            <div asp-validation-summary="ModelOnly" class="field-error"></div>
+            <div asp-validation-summary="ModelOnly" class="field-error mb-2"></div>
 
-            <!-- Mức đánh giá dạng Sao -->
+            <!-- Bộ chọn 1-5 sao kèm nhãn ý nghĩa -->
             <div class="form-group mb-3">
-                <label class="d-block mb-2">Mức đánh giá</label>
-                <div class="star-rating-input">
-                    <input type="radio" id="star5" asp-for="Rating" value="5" />
-                    <label for="star5" title="5 sao - Tuyệt vời"><i class="bi bi-star-fill"></i></label>
+                <label class="d-block mb-1 fw-semibold">Mức độ hài lòng <span class="text-danger">*</span></label>
+                <div class="d-flex align-items-center flex-wrap gap-3">
+                    <div class="star-rating-input" role="radiogroup" aria-label="Chọn số sao">
+                        <input type="radio" id="star5" asp-for="Rating" value="5" />
+                        <label for="star5" title="5 sao - Rất hài lòng"><i class="bi bi-star-fill"></i></label>
 
-                    <input type="radio" id="star4" asp-for="Rating" value="4" />
-                    <label for="star4" title="4 sao - Tốt"><i class="bi bi-star-fill"></i></label>
+                        <input type="radio" id="star4" asp-for="Rating" value="4" />
+                        <label for="star4" title="4 sao - Hài lòng"><i class="bi bi-star-fill"></i></label>
 
-                    <input type="radio" id="star3" asp-for="Rating" value="3" />
-                    <label for="star3" title="3 sao - Ổn"><i class="bi bi-star-fill"></i></label>
+                        <input type="radio" id="star3" asp-for="Rating" value="3" />
+                        <label for="star3" title="3 sao - Bình thường"><i class="bi bi-star-fill"></i></label>
 
-                    <input type="radio" id="star2" asp-for="Rating" value="2" />
-                    <label for="star2" title="2 sao - Chưa tốt"><i class="bi bi-star-fill"></i></label>
+                        <input type="radio" id="star2" asp-for="Rating" value="2" />
+                        <label for="star2" title="2 sao - Không hài lòng"><i class="bi bi-star-fill"></i></label>
 
-                    <input type="radio" id="star1" asp-for="Rating" value="1" />
-                    <label for="star1" title="1 sao - Không hài lòng"><i class="bi bi-star-fill"></i></label>
+                        <input type="radio" id="star1" asp-for="Rating" value="1" />
+                        <label for="star1" title="1 sao - Rất không hài lòng"><i class="bi bi-star-fill"></i></label>
+                    </div>
+                    <span id="ratingMeaningLabel" class="badge bg-warning-subtle text-dark border border-warning-subtle px-2 py-1 fw-semibold">
+                        Chọn số sao
+                    </span>
                 </div>
                 <span asp-validation-for="Rating" class="field-error"></span>
             </div>
 
+            <!-- Gợi ý nhận xét nhanh (tùy chọn) -->
+            <div class="form-group mb-2">
+                <span class="d-block small text-muted mb-2">Gợi ý nhận xét nhanh (tùy chọn):</span>
+                <div class="d-flex flex-wrap gap-2" id="quickReviewChips">
+                    @foreach (var chip in quickChips)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill quick-chip-btn" data-chip="@chip">
+                            + @chip
+                        </button>
+                    }
+                </div>
+            </div>
+
             <!-- Ô nhập Nhận xét -->
             <div class="form-group mb-3">
-                <label asp-for="Comment">Nhận xét</label>
-                <textarea asp-for="Comment" rows="4" class="form-control" placeholder="Bạn cảm nhận thế nào về sản phẩm?"></textarea>
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label asp-for="Comment" class="fw-semibold mb-0">Nội dung nhận xét <span class="text-danger">*</span></label>
+                    <small class="text-muted"><span id="commentCharCount">@(Model.Comment?.Length ?? 0)</span>/1000 ký tự</small>
+                </div>
+                <textarea asp-for="Comment"
+                          id="reviewCommentInput"
+                          rows="4"
+                          minlength="10"
+                          maxlength="1000"
+                          class="form-control"
+                          placeholder="Chia sẻ cảm nhận thực tế về chất lượng, hiệu năng, đóng gói (tối thiểu 10 ký tự)..."></textarea>
                 <span asp-validation-for="Comment" class="field-error"></span>
             </div>
 
-            <button class="customer-button w-100" type="submit">
-                Gửi đánh giá <i class="bi bi-send ms-1"></i>
+            <!-- === KHU VỰC HÌNH ẢNH === -->
+            <div class="form-group mb-3">
+                <label class="fw-semibold mb-1 d-flex align-items-center gap-2">
+                    <i class="bi bi-images text-primary"></i>
+                    Hình ảnh thực tế <span class="text-muted fw-normal small">(tùy chọn, tối đa @MaxImages ảnh, mỗi ảnh ≤ 5 MB)</span>
+                </label>
+
+                @if (Model.IsEditMode && Model.ExistingImages.Count > 0)
+                {
+                    <!-- Ảnh hiện tại (chế độ Edit) -->
+                    <div class="mb-2">
+                        <small class="text-muted">Ảnh hiện tại (@Model.ExistingImages.Count ảnh) — tích vào ảnh để xóa:</small>
+                        <div class="upload-preview-grid mt-2" id="existingImagesGrid">
+                            @foreach (var img in Model.ExistingImages)
+                            {
+                                <div class="upload-preview-item" id="existing-@img.ImageId">
+                                    <img src="@img.ThumbnailUrl" alt="Ảnh đánh giá" loading="lazy"
+                                         onerror="this.onerror=null;this.src='/images/no-image.webp';" />
+                                    <label class="remove-overlay" title="Xóa ảnh này">
+                                        <input type="checkbox" name="RemovedImageIds" value="@img.ImageId"
+                                               class="remove-existing-cb d-none" data-imgid="@img.ImageId" />
+                                        <span class="remove-icon"><i class="bi bi-x-circle-fill"></i></span>
+                                    </label>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+                <!-- Nút chọn ảnh mới -->
+                <div class="review-upload-area" id="uploadArea">
+                    <input type="file" id="reviewImagesInput"
+                           name="@(Model.IsEditMode ? "NewImages" : "Images")"
+                           multiple accept=".jpg,.jpeg,.png,.webp"
+                           class="d-none" />
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="btnChooseImages">
+                        <i class="bi bi-camera me-1"></i>Chọn ảnh
+                    </button>
+                    <span class="text-muted small ms-2" id="imageCountLabel">
+                        0 / @MaxImages ảnh đã chọn
+                    </span>
+                </div>
+
+                <!-- Preview ảnh mới -->
+                <div class="upload-preview-grid mt-2" id="newImagesPreview"></div>
+                <div id="imageValidationMsg" class="field-error mt-1"></div>
+            </div>
+
+            <button id="btnSubmitReview" class="customer-button w-100" type="submit">
+                <span class="btn-label">
+                    @(Model.IsEditMode ? "Lưu thay đổi đánh giá" : "Gửi đánh giá") <i class="bi bi-send ms-1"></i>
+                </span>
+                <span class="btn-loading d-none">
+                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Đang xử lý...
+                </span>
             </button>
         </form>
     </div>
@@ -56,4 +196,243 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            const MAX_IMAGES = @MaxImages;
+            const MAX_SIZE_MB = 5;
+            const ALLOWED_EXTS = ['.jpg', '.jpeg', '.png', '.webp'];
+
+            const meanings = {
+                1: 'Rất không hài lòng',
+                2: 'Không hài lòng',
+                3: 'Bình thường',
+                4: 'Hài lòng',
+                5: 'Rất hài lòng'
+            };
+
+            const ratingLabel = document.getElementById('ratingMeaningLabel');
+            const starInputs = document.querySelectorAll('.star-rating-input input[type="radio"]');
+            const commentInput = document.getElementById('reviewCommentInput');
+            const charCount = document.getElementById('commentCharCount');
+            const form = document.getElementById('reviewForm');
+            const submitBtn = document.getElementById('btnSubmitReview');
+            const imagesInput = document.getElementById('reviewImagesInput');
+            const newImagesPreview = document.getElementById('newImagesPreview');
+            const imageCountLabel = document.getElementById('imageCountLabel');
+            const imageValidationMsg = document.getElementById('imageValidationMsg');
+            const btnChooseImages = document.getElementById('btnChooseImages');
+
+            // Đếm ảnh cũ chưa bị đánh dấu xóa
+            let removedExistingIds = new Set();
+            const existingCbs = document.querySelectorAll('.remove-existing-cb');
+            const existingCount = existingCbs.length;
+
+            existingCbs.forEach(cb => {
+                cb.addEventListener('change', function () {
+                    const id = parseInt(this.dataset.imgid, 10);
+                    const item = document.getElementById('existing-' + id);
+                    if (this.checked) {
+                        removedExistingIds.add(id);
+                        item?.classList.add('marked-remove');
+                    } else {
+                        removedExistingIds.delete(id);
+                        item?.classList.remove('marked-remove');
+                    }
+                    updateImageCount();
+                });
+            });
+
+            // Ảnh mới được chọn
+            let newFileList = [];
+
+            function getActiveExistingCount() {
+                return existingCount - removedExistingIds.size;
+            }
+
+            function updateImageCount() {
+                const total = getActiveExistingCount() + newFileList.length;
+                if (imageCountLabel) {
+                    imageCountLabel.textContent = `${total} / ${MAX_IMAGES} ảnh đã chọn`;
+                }
+            }
+
+            function showImageError(msg) {
+                if (imageValidationMsg) {
+                    imageValidationMsg.textContent = msg;
+                    imageValidationMsg.style.display = msg ? 'block' : 'none';
+                }
+            }
+
+            function renderNewPreviews() {
+                if (!newImagesPreview) return;
+                newImagesPreview.innerHTML = '';
+                newFileList.forEach((file, idx) => {
+                    const item = document.createElement('div');
+                    item.className = 'upload-preview-item';
+                    const img = document.createElement('img');
+                    img.alt = file.name;
+                    const url = URL.createObjectURL(file);
+                    img.src = url;
+                    img.onload = () => URL.revokeObjectURL(url);
+
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'remove-overlay';
+                    btn.title = 'Bỏ ảnh này';
+                    btn.innerHTML = '<span class="remove-icon"><i class="bi bi-x-circle-fill"></i></span>';
+                    btn.addEventListener('click', () => {
+                        newFileList.splice(idx, 1);
+                        renderNewPreviews();
+                        syncFileInput();
+                        updateImageCount();
+                        showImageError('');
+                    });
+
+                    item.appendChild(img);
+                    item.appendChild(btn);
+                    newImagesPreview.appendChild(item);
+                });
+                updateImageCount();
+            }
+
+            function syncFileInput() {
+                // Tạo DataTransfer mới để gắn files vào input
+                const dt = new DataTransfer();
+                newFileList.forEach(f => dt.items.add(f));
+                if (imagesInput) imagesInput.files = dt.files;
+            }
+
+            if (btnChooseImages && imagesInput) {
+                btnChooseImages.addEventListener('click', () => imagesInput.click());
+
+                imagesInput.addEventListener('change', function () {
+                    const incoming = Array.from(this.files || []);
+                    showImageError('');
+
+                    for (const file of incoming) {
+                        const ext = '.' + file.name.split('.').pop().toLowerCase();
+                        if (!ALLOWED_EXTS.includes(ext)) {
+                            showImageError(`Định dạng "${file.name}" không hỗ trợ. Chỉ chấp nhận JPG, PNG, WebP.`);
+                            this.value = '';
+                            return;
+                        }
+                        if (file.size > MAX_SIZE_MB * 1024 * 1024) {
+                            showImageError(`Ảnh "${file.name}" vượt quá ${MAX_SIZE_MB} MB.`);
+                            this.value = '';
+                            return;
+                        }
+                        const total = getActiveExistingCount() + newFileList.length + 1;
+                        if (total > MAX_IMAGES) {
+                            showImageError(`Chỉ được tối đa ${MAX_IMAGES} ảnh. Hiện đã có ${getActiveExistingCount() + newFileList.length} ảnh.`);
+                            this.value = '';
+                            return;
+                        }
+                        newFileList.push(file);
+                    }
+
+                    renderNewPreviews();
+                    syncFileInput();
+                    this.value = '';
+                });
+            }
+
+            // Rating label
+            function updateRatingLabel(val) {
+                if (ratingLabel && meanings[val]) {
+                    ratingLabel.textContent = val + ' sao — ' + meanings[val];
+                }
+            }
+
+            starInputs.forEach(function (inp) {
+                if (inp.checked) updateRatingLabel(parseInt(inp.value, 10));
+                inp.addEventListener('change', function () {
+                    updateRatingLabel(parseInt(this.value, 10));
+                });
+            });
+
+            // Char counter
+            if (commentInput && charCount) {
+                const syncCount = () => {
+                    charCount.textContent = String(commentInput.value.length);
+                };
+                commentInput.addEventListener('input', syncCount);
+                syncCount();
+            }
+
+            // Quick chips
+            document.querySelectorAll('.quick-chip-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    if (!commentInput) return;
+                    const text = this.getAttribute('data-chip') || '';
+                    const cur = commentInput.value.trim();
+                    if (!cur) {
+                        commentInput.value = text;
+                    } else if (!cur.toLowerCase().includes(text.toLowerCase())) {
+                        const next = cur + (cur.endsWith('.') || cur.endsWith(',') ? ' ' : ', ') + text;
+                        commentInput.value = next.slice(0, 1000);
+                    }
+                    commentInput.dispatchEvent(new Event('input'));
+                    commentInput.focus();
+                });
+            });
+
+            // Form submit via AJAX (FormData để hỗ trợ file)
+            if (form && submitBtn) {
+                let submitting = false;
+                form.addEventListener('submit', async function (e) {
+                    e.preventDefault();
+                    if (submitting) return;
+
+                    // Kiểm tra có chọn sao chưa
+                    const checkedStar = form.querySelector('.star-rating-input input[type="radio"]:checked');
+                    if (!checkedStar) {
+                        if (window.EmuaNotify) EmuaNotify.warning('Vui lòng chọn số sao đánh giá.');
+                        return;
+                    }
+
+                    const commentVal = (commentInput?.value || '').trim();
+                    if (commentVal.length < 10) {
+                        if (window.EmuaNotify) EmuaNotify.warning('Nhận xét cần tối thiểu 10 ký tự.');
+                        commentInput?.focus();
+                        return;
+                    }
+
+                    submitting = true;
+                    submitBtn.disabled = true;
+                    submitBtn.querySelector('.btn-label')?.classList.add('d-none');
+                    submitBtn.querySelector('.btn-loading')?.classList.remove('d-none');
+
+                    try {
+                        const formData = new FormData(form);
+                        const response = await fetch(form.action, {
+                            method: 'POST',
+                            body: formData,
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                        });
+                        const data = await response.json();
+                        if (data.success) {
+                            if (window.EmuaNotify) EmuaNotify.success(data.message || 'Đã gửi đánh giá thành công!');
+                            setTimeout(function () {
+                                window.location.href = data.redirectUrl || '/Order';
+                            }, 700);
+                        } else {
+                            if (window.EmuaNotify) EmuaNotify.error(data.message || 'Không thể gửi đánh giá.');
+                            submitting = false;
+                            submitBtn.disabled = false;
+                            submitBtn.querySelector('.btn-label')?.classList.remove('d-none');
+                            submitBtn.querySelector('.btn-loading')?.classList.add('d-none');
+                        }
+                    } catch (err) {
+                        if (window.EmuaNotify) EmuaNotify.error('Lỗi kết nối mạng. Vui lòng thử lại.');
+                        submitting = false;
+                        submitBtn.disabled = false;
+                        submitBtn.querySelector('.btn-label')?.classList.remove('d-none');
+                        submitBtn.querySelector('.btn-loading')?.classList.add('d-none');
+                    }
+                });
+            }
+
+            updateImageCount();
+        }());
+    </script>
 }

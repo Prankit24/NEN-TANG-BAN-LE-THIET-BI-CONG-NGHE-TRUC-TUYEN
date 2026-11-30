@@ -300,9 +300,26 @@ public class ExcelExportService
 
         sb.Append("  </sheetData>\r\n");
 
-        // Merge cells for Title row A1:E1
+        // Theo ECMA-376 Part 4 - Section 3.18.7.1 CT_Worksheet:
+        // Thứ tự chuẩn trong XSD:
+        // sheetPr -> dimension -> sheetViews -> sheetFormatPr -> cols -> sheetData -> sheetCalcPr -> sheetProtection
+        // -> protectedRanges -> scenarios -> autoFilter -> sortState -> dataConsolidate -> customSheetViews
+        // -> mergeCells -> phoneticPr -> conditionalFormatting -> dataValidations -> hyperlinks -> printOptions
+        // -> pageMargins -> pageSetup -> headerFooter -> rowBreaks -> colBreaks -> customProperties -> cellWatches
+        // -> ignoredErrors -> smartTags -> drawing -> drawingHF -> picture -> oleObjects -> controls -> webPublishItems
+        // -> tableParts -> extLst
+        // Do đó: sheetData -> autoFilter -> mergeCells.
+
+        // 1. autoFilter (nếu có dữ liệu)
         int lastColIndex = Math.Max(1, columns.Count);
         string lastColLetter = GetColumnLetter(lastColIndex);
+        int lastDataRowIndex = headerRowIndex + rows.Count;
+        if (rows.Count > 0)
+        {
+            sb.Append($"  <autoFilter ref=\"A{headerRowIndex}:{lastColLetter}{lastDataRowIndex}\"/>\r\n");
+        }
+
+        // 2. mergeCells (cho Title và Subtitle row A1:lastCol 1 và 2)
         sb.Append("  <mergeCells count=\"2\">\r\n");
         sb.Append($"    <mergeCell ref=\"A1:{lastColLetter}1\"/>\r\n");
         sb.Append($"    <mergeCell ref=\"A2:{lastColLetter}2\"/>\r\n");
@@ -366,13 +383,13 @@ public class ExcelExportService
             case ExcelCellType.TextCenter:
                 {
                     int styleId = isSummary ? 9 : 5;
-                    sb.Append($"      <c r=\"{cellRef}\" s=\"{styleId}\" t=\"inlineStr\"><is><t>{EscapeXml(val.ToString())}</t></is></c>\r\n");
+                    sb.Append($"      <c r=\"{cellRef}\" s=\"{styleId}\" t=\"inlineStr\"><is><t>{EscapeXml(val.ToString(), protectFormulaInjection: true)}</t></is></c>\r\n");
                     break;
                 }
             default: // Text
                 {
                     int styleId = isSummary ? 9 : 4;
-                    sb.Append($"      <c r=\"{cellRef}\" s=\"{styleId}\" t=\"inlineStr\"><is><t>{EscapeXml(val.ToString())}</t></is></c>\r\n");
+                    sb.Append($"      <c r=\"{cellRef}\" s=\"{styleId}\" t=\"inlineStr\"><is><t>{EscapeXml(val.ToString(), protectFormulaInjection: true)}</t></is></c>\r\n");
                     break;
                 }
         }
@@ -395,9 +412,21 @@ public class ExcelExportService
         return letter;
     }
 
-    private static string EscapeXml(string? text)
+    private static string EscapeXml(string? text, bool protectFormulaInjection = false)
     {
         if (string.IsNullOrEmpty(text)) return "";
+
+        // Spreadsheet Formula Injection Protection (CSV/Excel DDE Injection)
+        // Nếu chuỗi bắt đầu bằng =, +, -, @, ký tự tab, ký tự xuống dòng thì chèn thêm dấu nháy đơn ' ở đầu
+        if (protectFormulaInjection)
+        {
+            var firstChar = text[0];
+            if (firstChar is '=' or '+' or '-' or '@' or '\t' or '\r')
+            {
+                text = "'" + text;
+            }
+        }
+
         return text
             .Replace("&", "&amp;")
             .Replace("<", "&lt;")

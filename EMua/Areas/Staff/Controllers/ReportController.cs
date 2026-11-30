@@ -7,28 +7,67 @@ using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using EMua.Models.ViewModels;
 using System.Threading.Tasks;
 
 namespace EMua.Areas.Staff.Controllers;
 
-[Authorize(Roles = "Admin,Quản trị viên,QuanTriVien")]
+[Authorize(Roles = "NhanVien,Nhân viên,Staff,Admin,Quản trị viên,QuanTriVien")]
 public class ReportController : StaffControllerBase
 {
     private readonly EMuaDbContext _db;
-    public ReportController(EMuaDbContext db) => _db = db;
+    private readonly ReportCenterService _reportCenterService;
 
-    private static DateTime GetVietnamNow()
+    public ReportController(EMuaDbContext db, ReportCenterService reportCenterService)
     {
-        try
-        {
-            var tz = TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time");
-            return TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, tz);
-        }
-        catch
-        {
-            return DateTime.UtcNow.AddHours(7);
-        }
+        _db = db;
+        _reportCenterService = reportCenterService;
     }
+
+    // =========================================================
+    // TRUNG TÂM BÁO CÁO LINH HOẠT - STAFF (CHỈ XEM VẬN HÀNH)
+    // =========================================================
+    [HttpPost]
+    public async Task<IActionResult> PreviewReport([FromBody] ReportRequestViewModel req)
+    {
+        if (req == null) return BadRequest("Yêu cầu không hợp lệ.");
+        // Chặn quyền nhân viên không được truy cập các báo cáo quản trị bảo mật
+        if (ReportCenterService.AdminOnlyReports.Contains(req.ReportType) && !User.IsInRole("Admin") && !User.IsInRole("Quản trị viên") && !User.IsInRole("QuanTriVien"))
+        {
+            return Forbid();
+        }
+
+        var preview = await _reportCenterService.GeneratePreviewAsync(req, isAdmin: false);
+        return Json(preview);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> DynamicExport([FromQuery] ReportRequestViewModel req)
+    {
+        if (req == null) return BadRequest("Yêu cầu không hợp lệ.");
+        if (ReportCenterService.AdminOnlyReports.Contains(req.ReportType) && !User.IsInRole("Admin") && !User.IsInRole("Quản trị viên") && !User.IsInRole("QuanTriVien"))
+        {
+            return Forbid();
+        }
+
+        var (bytes, fileName) = await _reportCenterService.ExportExcelAsync(req, isAdmin: false, User.Identity?.Name ?? "Nhân viên");
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> PrintReport([FromQuery] ReportRequestViewModel req)
+    {
+        if (req == null) return BadRequest("Yêu cầu không hợp lệ.");
+        if (ReportCenterService.AdminOnlyReports.Contains(req.ReportType) && !User.IsInRole("Admin") && !User.IsInRole("Quản trị viên") && !User.IsInRole("QuanTriVien"))
+        {
+            return Forbid();
+        }
+
+        var pkg = await _reportCenterService.BuildReportDataPackageAsync(req, isAdmin: false, User.Identity?.Name ?? "Nhân viên");
+        return View("~/Views/Shared/_ReportPrintView.cshtml", pkg);
+    }
+
+    private static DateTime GetVietnamNow() => OrderRules.VietnamNow();
 
     public async Task<IActionResult> Index(int? month, int? year)
     {
@@ -42,10 +81,10 @@ public class ReportController : StaffControllerBase
             .Where(x => x.NgayDat >= firstDayOfMonth && x.NgayDat < firstDayOfNextMonth)
             .ToListAsync();
 
-        var successfulStatuses = new[] { "Đã hoàn thành", "Đã giao" };
-        var cancelledStatuses = new[] { "Đã hủy", "Đã huỷ" };
-        var returnStatuses = new[] { "Yêu cầu đổi trả", "Đang đổi trả", "Đã nhận đổi trả", "Đã hoàn tiền", "Đã hoàn" };
-        var pendingStatuses = new[] { "Chờ xử lý", "Đang xử lý", "Chờ xác nhận", "Chờ thanh toán", "Đang giao hàng", "Đang giao", "Giao thất bại" };
+        var successfulStatuses = OrderRules.CompletedAliases;
+        var cancelledStatuses = OrderRules.CancelledAliases;
+        var returnStatuses = new[] { OrderRules.ReturnRequested, OrderRules.Returning, OrderRules.ReturnReceived, OrderRules.Refunded, "Đã hoàn" };
+        var pendingStatuses = OrderRules.PendingAliases.Concat(OrderRules.ProcessingAliases).Concat(OrderRules.ShippingAliases).Concat(OrderRules.DeliveryFailedAliases).ToArray();
 
         var successfulOrderIds = monthlyOrders
             .Where(x => successfulStatuses.Contains(x.TrangThaiDonHang ?? string.Empty))

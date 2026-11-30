@@ -1,0 +1,105 @@
+@model EMua.Models.ContactSettings
+@{
+    ViewData["Title"] = "Cấu hình liên hệ nhanh";
+}
+
+<div class="container-fluid py-3">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+            <h4 class="mb-1 fw-bold">Cấu hình liên hệ nhanh</h4>
+            <p class="text-muted small mb-0">Quản lý Hotline (đồng bộ Header, Footer, nút nổi) và các kênh Zalo, Facebook Messenger.</p>
+        </div>
+    </div>
+
+    @if (TempData["SuccessMessage"] is string msg)
+    {
+        <div class="alert alert-success">@msg</div>
+    }
+
+    @if ((Model.ShowHotline && string.IsNullOrWhiteSpace(Model.Hotline)) ||
+         (Model.ShowZalo && string.IsNullOrWhiteSpace(Model.ZaloUrl)) ||
+         (Model.ShowMessenger && string.IsNullOrWhiteSpace(Model.MessengerUrl)))
+    {
+        <div class="alert alert-warning">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+            Một số kênh liên hệ đang bật nhưng chưa có thông tin đường dẫn/số điện thoại hợp lệ. Các kênh thiếu thông tin sẽ không hiển thị ngoài trang khách hàng.
+        </div>
+    }
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+            <form asp-area="Admin" asp-controller="System" asp-action="ContactSettings" method="post">
+                @Html.AntiForgeryToken()
+
+                <div class="form-check form-switch mb-4">
+                    <input asp-for="IsEnabled" class="form-check-input" type="checkbox" role="switch" />
+                    <label asp-for="IsEnabled" class="form-check-label fw-semibold">
+                        Bật cụm nút liên hệ nhanh (không ảnh hưởng đến Chatbot AI)
+                    </label>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="Hotline" class="form-label fw-semibold">Số Hotline</label>
+                        <div class="input-group">
+                            <input asp-for="Hotline" class="form-control" placeholder="Ví dụ: 1800 2005" />
+                            @{
+                                var testTel = new string((Model.Hotline ?? "").Where(char.IsDigit).ToArray());
+                            }
+                            @if (!string.IsNullOrWhiteSpace(testTel))
+                            {
+                                <a href="tel:@testTel" class="btn btn-outline-secondary" title="Kiểm tra liên kết Hotline">
+                                    <i class="bi bi-box-arrow-up-right"></i> Kiểm tra
+                                </a>
+                            }
+                        </div>
+                        <div class="form-check form-switch mt-2">
+                            <input asp-for="ShowHotline" class="form-check-input" type="checkbox" role="switch" />
+                            <label asp-for="ShowHotline" class="form-check-label">Hiển thị nút Hotline</label>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="ZaloUrl" class="form-label fw-semibold">Đường dẫn Zalo</label>
+                        <div class="input-group">
+                            <input asp-for="ZaloUrl" class="form-control" placeholder="https://zalo.me/..." />
+                            @if (!string.IsNullOrWhiteSpace(Model.ZaloUrl))
+                            {
+                                <a href="@Model.ZaloUrl" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary" title="Kiểm tra liên kết Zalo">
+                                    <i class="bi bi-box-arrow-up-right"></i> Kiểm tra
+                                </a>
+                            }
+                        </div>
+                        <div class="form-check form-switch mt-2">
+                            <input asp-for="ShowZalo" class="form-check-input" type="checkbox" role="switch" />
+                            <label asp-for="ShowZalo" class="form-check-label">Hiển thị nút Zalo</label>
+                        </div>
+                    </div>
+
+                    <div class="col-md-6">
+                        <label asp-for="MessengerUrl" class="form-label fw-semibold">Đường dẫn Facebook Messenger</label>
+                        <div class="input-group">
+                            <input asp-for="MessengerUrl" class="form-control" placeholder="https://m.me/..." />
+                            @if (!string.IsNullOrWhiteSpace(Model.MessengerUrl))
+                            {
+                                <a href="@Model.MessengerUrl" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary" title="Kiểm tra liên kết Messenger">
+                                    <i class="bi bi-box-arrow-up-right"></i> Kiểm tra
+                                </a>
+                            }
+                        </div>
+                        <div class="form-check form-switch mt-2">
+                            <input asp-for="ShowMessenger" class="form-check-input" type="checkbox" role="switch" />
+                            <label asp-for="ShowMessenger" class="form-check-label">Hiển thị nút Messenger</label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-4">
+                    <button type="submit" class="btn btn-primary px-4">
+                        <i class="bi bi-save me-1"></i> Lưu cấu hình
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

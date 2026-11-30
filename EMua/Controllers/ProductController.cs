@@ -424,8 +424,6 @@ namespace EMua.Controllers
                     .Include(x => x.MaThuongHieuNavigation)
                     .Include(x => x.BienTheSanPhams)
                     .Include(x => x.SanPhamHinhAnhs)
-                    .Include(x => x.DanhGiaSanPhams)
-                        .ThenInclude(r => r.MaNguoiDungNavigation)
                     .AsSplitQuery()
                     .FirstOrDefaultAsync(x => x.MaSanPham == id);
 
@@ -516,16 +514,35 @@ namespace EMua.Controllers
                     allImages.Add(resolvedMainImage);
                 }
 
-                var productReviews = (product.DanhGiaSanPhams ?? new List<DanhGiaSanPham>())
-                    .Where(r => r != null && r.TrangThai == true)
-                    .ToList();
+                // Thống kê đánh giá trực tiếp tại database (không tải toàn bộ vào RAM)
+                var starGroups = await _db.DanhGiaSanPhams
+                    .AsNoTracking()
+                    .Where(r => r.MaSanPham == id && r.TrangThai == true && r.SoLuongSao.HasValue)
+                    .GroupBy(r => r.SoLuongSao!.Value)
+                    .Select(g => new { Star = g.Key, Count = g.Count() })
+                    .ToListAsync();
 
-                decimal averageRating = 0m;
-                var ratedReviews = productReviews.Where(r => r.SoLuongSao.HasValue && r.SoLuongSao.Value > 0).ToList();
-                if (ratedReviews.Any())
+                var starCounts = new Dictionary<int, int> { { 5, 0 }, { 4, 0 }, { 3, 0 }, { 2, 0 }, { 1, 0 } };
+                foreach (var g in starGroups)
                 {
-                    averageRating = (decimal)ratedReviews.Average(r => Math.Clamp(r.SoLuongSao!.Value, 1, 5));
+                    var clamped = Math.Clamp(g.Star, 1, 5);
+                    starCounts[clamped] += g.Count;
                 }
+
+                var totalReviews = starCounts.Values.Sum();
+                decimal averageRating = totalReviews > 0
+                    ? Math.Round((decimal)starCounts.Sum(kv => kv.Key * kv.Value) / totalReviews, 1)
+                    : 0m;
+                int positiveRate = totalReviews > 0
+                    ? (int)Math.Round((starCounts[5] + starCounts[4]) * 100.0 / totalReviews)
+                    : 0;
+
+                var reviewsWithImagesCount = await _db.DanhGiaSanPhams
+                    .AsNoTracking()
+                    .Where(r => r.MaSanPham == id && r.TrangThai == true && r.HinhAnhDanhGias.Any())
+                    .CountAsync();
+
+                var initialReviews = await QueryProductReviewsAsync(id, rating: null, sort: "newest", page: 1, pageSize: 5, hasImages: null);
 
                 var viewModel = new ProductDetailsViewModel
                 {
@@ -577,17 +594,12 @@ namespace EMua.Controllers
                         };
                     }).ToList(),
 
-                    Reviews = productReviews.Select(r => new ProductReviewViewModel
-                    {
-                        CustomerName = r.MaNguoiDungNavigation != null
-                            ? (r.MaNguoiDungNavigation.TenNguoiDung ?? r.MaNguoiDungNavigation.Email ?? "Khách hàng")
-                            : "Khách hàng",
-                        Rating = Math.Clamp(r.SoLuongSao.GetValueOrDefault(5), 1, 5),
-                        Comment = r.BinhLuan,
-                        CreatedAt = r.NgayDanhGia
-                    }).ToList(),
-
-                    AverageRating = averageRating
+                    Reviews = initialReviews.Items,
+                    AverageRating = averageRating,
+                    TotalReviews = totalReviews,
+                    ReviewsWithImagesCount = reviewsWithImagesCount,
+                    PositiveRate = positiveRate,
+                    StarCounts = starCounts
                 };
 
                 ViewBag.IsFavorited = false;
@@ -618,6 +630,156 @@ namespace EMua.Controllers
                 // Ghi log dự phòng nếu có lỗi phát sinh để không làm trắng trang
                 return StatusCode(500, $"Đã xảy ra lỗi khi tải chi tiết sản phẩm #{id}: {ex.Message}");
             }
+        }
+
+        // =====================================================
+        // AJAX LỌC / SẮP XẾP / PHÂN TRANG ĐÁNH GIÁ SẢN PHẨM
+        // =====================================================
+        [HttpGet]
+        public async Task<IActionResult> GetReviews(
+            int productId,
+            int? rating = null,
+            string? sort = "newest",
+            int page = 1,
+            int pageSize = 5,
+            bool? hasImages = null)
+        {
+            if (productId <= 0)
+                return BadRequest(new { success = false, message = "Mã sản phẩm không hợp lệ." });
+
+            var result = await QueryProductReviewsAsync(productId, rating, sort, page, pageSize, hasImages);
+            return Json(new
+            {
+                success = true,
+                totalFiltered = result.TotalCount,
+                page = result.Page,
+                hasMore = result.HasMore,
+                reviews = result.Items.Select(r => new
+                {
+                    reviewId = r.ReviewId,
+                    customerName = r.CustomerName,
+                    rating = r.Rating,
+                    comment = r.Comment,
+                    createdAt = r.CreatedAt?.ToString("dd/MM/yyyy") ?? "",
+                    updatedAt = r.UpdatedAt?.ToString("dd/MM/yyyy"),
+                    variantLabel = r.VariantLabel,
+                    isVerifiedPurchase = r.IsVerifiedPurchase,
+                    images = r.Images.Select(img => new
+                    {
+                        imageId = img.ImageId,
+                        imageUrl = img.ImageUrl,
+                        thumbnailUrl = img.ThumbnailUrl
+                    })
+                })
+            });
+        }
+
+        private async Task<(List<ProductReviewViewModel> Items, int TotalCount, int Page, bool HasMore)> QueryProductReviewsAsync(
+            int productId,
+            int? rating,
+            string? sort,
+            int page,
+            int pageSize,
+            bool? hasImages = null)
+        {
+            page = Math.Max(1, page);
+            pageSize = Math.Clamp(pageSize, 1, 20);
+
+            var query = _db.DanhGiaSanPhams
+                .AsNoTracking()
+                .Where(r => r.MaSanPham == productId && r.TrangThai == true);
+
+            if (rating.HasValue && rating.Value is >= 1 and <= 5)
+            {
+                query = query.Where(r => r.SoLuongSao == rating.Value);
+            }
+
+            if (hasImages == true)
+            {
+                query = query.Where(r => r.HinhAnhDanhGias.Any());
+            }
+
+            query = sort switch
+            {
+                "oldest" => query.OrderBy(r => r.NgayDanhGia ?? DateTime.MinValue).ThenBy(r => r.MaDanhGia),
+                "highest" => query.OrderByDescending(r => r.SoLuongSao ?? 0).ThenByDescending(r => r.NgayDanhGia ?? DateTime.MinValue),
+                "lowest" => query.OrderBy(r => r.SoLuongSao ?? 0).ThenByDescending(r => r.NgayDanhGia ?? DateTime.MinValue),
+                _ => query.OrderByDescending(r => r.NgayDanhGia ?? DateTime.MinValue).ThenByDescending(r => r.MaDanhGia)
+            };
+
+            var totalCount = await query.CountAsync();
+
+            var rawList = await query
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .Select(r => new
+                {
+                    r.MaDanhGia,
+                    CustomerName = r.MaNguoiDungNavigation != null ? r.MaNguoiDungNavigation.TenNguoiDung : null,
+                    r.SoLuongSao,
+                    r.BinhLuan,
+                    r.NgayDanhGia,
+                    r.NgayChinhSua,
+                    r.MaDonHang,
+                    Images = r.HinhAnhDanhGias
+                        .OrderBy(h => h.ThuTu)
+                        .Select(h => new { h.MaHinhAnh, h.DuongDanAnh, h.ThumbnailUrl })
+                        .ToList()
+                })
+                .ToListAsync();
+
+            // Lấy tên biến thể đã mua trong 1 truy vấn batch
+            var orderIds = rawList
+                .Where(x => x.MaDonHang.HasValue)
+                .Select(x => x.MaDonHang!.Value)
+                .Distinct()
+                .ToList();
+
+            var variantLabels = new Dictionary<int, string>();
+            if (orderIds.Count > 0)
+            {
+                var orderVariants = await _db.ChiTietDonHangs
+                    .AsNoTracking()
+                    .Where(ct => orderIds.Contains(ct.MaDonHang) && ct.MaBienTheNavigation.MaSanPham == productId)
+                    .Select(ct => new
+                    {
+                        ct.MaDonHang,
+                        ct.MaBienTheNavigation.MauSac,
+                        ct.MaBienTheNavigation.PhienBan
+                    })
+                    .ToListAsync();
+
+                foreach (var ov in orderVariants)
+                {
+                    if (!variantLabels.ContainsKey(ov.MaDonHang))
+                    {
+                        var lbl = string.Join(" / ", new[] { ov.MauSac, ov.PhienBan }.Where(s => !string.IsNullOrWhiteSpace(s)));
+                        if (!string.IsNullOrWhiteSpace(lbl))
+                            variantLabels[ov.MaDonHang] = lbl;
+                    }
+                }
+            }
+
+            var items = rawList.Select(r => new ProductReviewViewModel
+            {
+                ReviewId = r.MaDanhGia,
+                CustomerName = string.IsNullOrWhiteSpace(r.CustomerName) ? "Khách hàng EMUA" : r.CustomerName,
+                Rating = Math.Clamp(r.SoLuongSao.GetValueOrDefault(5), 1, 5),
+                Comment = r.BinhLuan,
+                CreatedAt = r.NgayDanhGia,
+                UpdatedAt = r.NgayChinhSua,
+                VariantLabel = r.MaDonHang.HasValue && variantLabels.TryGetValue(r.MaDonHang.Value, out var lbl) ? lbl : null,
+                IsVerifiedPurchase = r.MaDonHang.HasValue,
+                Images = r.Images.Select(img => new ReviewImageItemViewModel
+                {
+                    ImageId = img.MaHinhAnh,
+                    ImageUrl = img.DuongDanAnh,
+                    ThumbnailUrl = img.ThumbnailUrl ?? img.DuongDanAnh
+                }).ToList()
+            }).ToList();
+
+            bool hasMore = page * pageSize < totalCount;
+            return (items, totalCount, page, hasMore);
         }
 
         // =====================================================

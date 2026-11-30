@@ -18,13 +18,18 @@ public partial class DanhGiaSanPham
 
     public int? SoLuongSao { get; set; }
 
-    [StringLength(255)]
+    [StringLength(1000)]
     public string? BinhLuan { get; set; }
 
     public int? MaDonHang { get; set; }
 
+    public int? MaChiTietDonHang { get; set; }
+
     [Column(TypeName = "timestamp without time zone")]
     public DateTime? NgayDanhGia { get; set; }
+
+    [Column(TypeName = "timestamp without time zone")]
+    public DateTime? NgayChinhSua { get; set; }
 
     public bool? TrangThai { get; set; }
 
@@ -42,7 +47,13 @@ public partial class DanhGiaSanPham
     [Column(TypeName = "timestamp without time zone")]
     public DateTime? NgayKiemDuyet { get; set; }
 
+    public virtual ICollection<HinhAnhDanhGia> HinhAnhDanhGias { get; set; } = new List<HinhAnhDanhGia>();
+
     public virtual ICollection<LichSuKiemDuyetDanhGia> LichSuKiemDuyets { get; set; } = new List<LichSuKiemDuyetDanhGia>();
+
+    [ForeignKey("MaChiTietDonHang")]
+    [InverseProperty("DanhGiaSanPhams")]
+    public virtual ChiTietDonHang? MaChiTietDonHangNavigation { get; set; }
 
     [ForeignKey("MaDonHang")]
     [InverseProperty("DanhGiaSanPhams")]

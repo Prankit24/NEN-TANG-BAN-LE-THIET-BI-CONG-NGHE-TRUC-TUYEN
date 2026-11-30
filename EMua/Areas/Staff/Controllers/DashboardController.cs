@@ -123,54 +123,41 @@ public class DashboardController : StaffControllerBase
                 revenueByMonthRaw.FirstOrDefault(x => x.Month == monthNumber)?.Revenue ?? 0)
             .ToList();
 
-        // Cảnh báo tồn kho
+        // Cảnh báo tồn kho: Tối ưu dùng projection Select trực tiếp để không cần Include toàn bộ MaSanPhamNavigation
         var lowStockQuery = _db.BienTheSanPhams
             .AsNoTracking()
             .Where(x => x.SoLuong <= 10);
 
         var lowStockCount = await lowStockQuery.CountAsync();
 
-        var lowStockRaw = await lowStockQuery
-            .Include(x => x.MaSanPhamNavigation)
+        var lowStock = await lowStockQuery
             .OrderBy(x => x.SoLuong)
             .ThenBy(x => x.MaBienThe)
             .Take(5)
-            .ToListAsync();
-
-        var lowStock = lowStockRaw
             .Select(item => new StockAlertItem
             {
-                ProductName = item.MaSanPhamNavigation?.TenSanPham ?? "Sản phẩm chưa đặt tên",
-                VariantName = string.Join(" - ", new[] { item.MauSac, item.PhienBan }.Where(v => !string.IsNullOrWhiteSpace(v))),
+                ProductName = item.MaSanPhamNavigation.TenSanPham ?? "Sản phẩm chưa đặt tên",
+                VariantName = (item.MauSac != null && item.PhienBan != null) ? item.MauSac + " - " + item.PhienBan : (item.MauSac ?? item.PhienBan ?? ""),
                 Quantity = item.SoLuong
             })
-            .ToList();
+            .ToListAsync();
 
-        // 5 đơn gần đây
-        var recentOrdersRaw = await orders
-            .Include(x => x.MaNguoiDungNavigation)
-            .Include(x => x.ChiTietDonHangs)
-                .ThenInclude(x => x.MaBienTheNavigation)
-                    .ThenInclude(x => x.MaSanPhamNavigation)
+        // 5 đơn gần đây: Tối ưu projection trực tiếp, loại bỏ 3 tầng Include lồng nhau gây nặng bộ nhớ
+        var recentOrders = await orders
             .OrderByDescending(x => x.NgayDat)
             .ThenByDescending(x => x.MaDonHang)
             .Take(5)
-            .ToListAsync();
-
-        var recentOrders = recentOrdersRaw
             .Select(order => new DashboardOrderItem
             {
                 OrderId = order.MaDonHang,
-                CustomerName = !string.IsNullOrWhiteSpace(order.HoTenNhanHang)
-                    ? order.HoTenNhanHang
-                    : order.MaNguoiDungNavigation?.TenNguoiDung ?? "Khách hàng",
-                CustomerEmail = order.MaNguoiDungNavigation?.Email,
-                ProductSummary = string.Join(", ", order.ChiTietDonHangs.Take(2).Select(d => d.MaBienTheNavigation?.MaSanPhamNavigation?.TenSanPham ?? "Sản phẩm")),
+                CustomerName = order.HoTenNhanHang ?? (order.MaNguoiDungNavigation != null ? (order.MaNguoiDungNavigation.TenNguoiDung ?? "Khách hàng") : "Khách hàng"),
+                CustomerEmail = order.MaNguoiDungNavigation != null ? order.MaNguoiDungNavigation.Email : null,
+                ProductSummary = string.Join(", ", order.ChiTietDonHangs.Take(2).Select(d => d.MaBienTheNavigation.MaSanPhamNavigation.TenSanPham ?? "Sản phẩm")),
                 OrderedAt = order.NgayDat,
                 Total = order.TongTien ?? 0,
                 Status = order.TrangThaiDonHang ?? "Chờ xử lý"
             })
-            .ToList();
+            .ToListAsync();
 
         var model = new StaffDashboardViewModel
         {
@@ -202,5 +189,22 @@ public class DashboardController : StaffControllerBase
         }
 
         return Math.Round((current - previous) / previous * 100, 1);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult ToggleContactChannels(
+        bool showHotline,
+        bool showZalo,
+        bool showMessenger,
+        [FromServices] EMua.Services.ContactSettingsService contactService)
+    {
+        var current = contactService.Get();
+        current.ShowHotline = showHotline;
+        current.ShowZalo = showZalo;
+        current.ShowMessenger = showMessenger;
+        contactService.Save(current);
+        TempData["SuccessMessage"] = "Đã cập nhật trạng thái hiển thị các kênh liên hệ nhanh.";
+        return RedirectToAction(nameof(Index));
     }
 }

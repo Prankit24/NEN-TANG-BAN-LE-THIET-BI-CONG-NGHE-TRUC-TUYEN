@@ -205,7 +205,7 @@ public class CategoryController : Controller
             });
         }
 
-        var categoryName = category.TenDanhMuc;
+        var categoryName = string.IsNullOrWhiteSpace(category.TenDanhMuc) ? $"Danh mục #{category.MaDanhMuc}" : category.TenDanhMuc;
 
         // Lưu bản ghi vào bộ nhớ chờ hoàn tác và chuyển trạng thái "Ngừng hoạt động"
         category.TrangThaiDanhMuc = "Ngừng hoạt động";

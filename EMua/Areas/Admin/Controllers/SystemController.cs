@@ -25,8 +25,12 @@ public class SystemController : Controller
     }
 
     [HttpGet]
-    public IActionResult Index()
+    public IActionResult Index(
+        [FromServices] EMua.Services.ContactSettingsService contactService,
+        [FromServices] EMua.Services.HomeLayoutSettingsService layoutService)
     {
+        ViewBag.ContactSettings = contactService.Get();
+        ViewBag.HomeLayout = layoutService.Get();
         var assembly = typeof(SystemController).Assembly;
 
         var informationalVersion = assembly
@@ -98,5 +102,69 @@ public class SystemController : Controller
         HttpContext.Session.Remove("Admin_ViewMode");
         TempData["SuccessMessage"] = "Đã quay trở lại giao diện Quản trị viên.";
         return RedirectToAction("Index", "Dashboard", new { area = "Admin" });
+    }
+
+    // =========================================================
+    // CẤU HÌNH LIÊN HỆ NHANH (HOTLINE, ZALO, MESSENGER)
+    // =========================================================
+    [HttpGet]
+    public IActionResult ContactSettings([FromServices] EMua.Services.ContactSettingsService contactService)
+    {
+        return RedirectToAction(nameof(Index), null, "contactSettingsCard");
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult ContactSettings(
+        EMua.Models.ContactSettings model,
+        [FromServices] EMua.Services.ContactSettingsService contactService)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["ErrorMessage"] = "Dữ liệu cấu hình liên hệ không hợp lệ. Vui lòng kiểm tra lại.";
+            return RedirectToAction(nameof(Index), null, "contactSettingsCard");
+        }
+
+        model.Hotline = model.Hotline?.Trim() ?? string.Empty;
+        model.ZaloUrl = model.ZaloUrl?.Trim() ?? string.Empty;
+        model.MessengerUrl = model.MessengerUrl?.Trim() ?? string.Empty;
+        contactService.Save(model);
+        TempData["SuccessMessage"] = "Đã lưu cấu hình liên hệ nhanh (Hotline, Zalo, Messenger).";
+        return RedirectToAction(nameof(Index), null, "contactSettingsCard");
+    }
+
+    // =========================================================
+    // QUẢN LÝ BỐ CỤC TRANG CHỦ CUSTOMER
+    // =========================================================
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult SaveHomeLayout(
+        List<EMua.Models.HomeLayoutSection> sections,
+        [FromServices] EMua.Services.HomeLayoutSettingsService layoutService)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["ErrorMessage"] = "Dữ liệu bố cục không hợp lệ. Vui lòng thử lại.";
+            return RedirectToAction(nameof(Index), null, "homeLayoutCard");
+        }
+
+        if (sections == null || sections.Count == 0)
+        {
+            TempData["ErrorMessage"] = "Không nhận được danh sách khu vực bố cục cần lưu.";
+            return RedirectToAction(nameof(Index), null, "homeLayoutCard");
+        }
+
+        var result = layoutService.Save(sections);
+        TempData[result.Success ? "SuccessMessage" : "ErrorMessage"] = result.Message;
+        return RedirectToAction(nameof(Index), null, "homeLayoutCard");
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult ResetHomeLayout([FromServices] EMua.Services.HomeLayoutSettingsService layoutService)
+    {
+        layoutService.ResetToDefault();
+        TempData["SuccessMessage"] = "Đã khôi phục bố cục trang chủ về mặc định.";
+        return RedirectToAction(nameof(Index), null, "homeLayoutCard");
     }
 }

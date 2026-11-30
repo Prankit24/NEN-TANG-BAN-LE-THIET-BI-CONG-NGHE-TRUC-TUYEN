@@ -198,6 +198,25 @@
             height: 260px;
         }
     }
+
+    @@media print {
+        @@page {
+            size: A4 portrait;
+            margin: 10mm;
+        }
+        .staff-sidebar, .staff-header, .no-print, .report-filter-bar {
+            display: none !important;
+        }
+        .emua-report {
+            color: #000 !important;
+            padding: 0 !important;
+        }
+        .report-card, .chart-panel, .table-panel {
+            break-inside: avoid;
+            box-shadow: none !important;
+            border: 1px solid #ddd !important;
+        }
+    }
 </style>
 
 <div class="emua-report">
@@ -221,11 +240,17 @@
                 <i class="bi bi-filter me-1"></i> Xem báo cáo
             </button>
         </form>
-        <div class="d-flex align-items-center gap-3">
+        <div class="d-flex align-items-center gap-2">
             <span class="text-muted small">Thời gian: <strong>Tháng @currentMonth/@currentYear (Giờ VN)</strong></span>
+            <button type="button" class="btn btn-sm btn-primary no-print" data-bs-toggle="modal" data-bs-target="#reportCenterModal">
+                <i class="bi bi-file-earmark-bar-graph me-1"></i> Trung tâm xuất báo cáo
+            </button>
             <a asp-action="ExportExcel" asp-route-month="@currentMonth" asp-route-year="@currentYear" class="btn btn-sm btn-outline-success">
-                <i class="bi bi-file-earmark-excel me-1"></i> Xuất Excel (.xlsx)
+                <i class="bi bi-file-earmark-excel me-1"></i> Xuất nhanh Excel
             </a>
+            <button type="button" class="btn btn-sm btn-outline-secondary no-print" onclick="window.print()">
+                <i class="bi bi-printer me-1"></i> In / Xuất PDF
+            </button>
         </div>
     </div>
 
@@ -374,6 +399,8 @@
         </section>
     </div>
 </div>
+
+<partial name="_ReportCenterModal" />
 
 @section Scripts {
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.8/dist/chart.umd.min.js"></script>

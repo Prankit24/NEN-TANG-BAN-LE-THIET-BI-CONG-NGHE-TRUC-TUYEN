@@ -277,6 +277,25 @@
             <i class="bi bi-funnel"></i> Lọc
         </button>
 
+        <div class="btn-group">
+            <button type="button" class="btn btn-sm btn-outline-success dropdown-toggle d-inline-flex align-items-center gap-1" data-bs-toggle="dropdown" aria-expanded="false" title="Tùy chọn xuất danh mục và tồn kho">
+                <i class="bi bi-download"></i> Xuất / In
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 13px;">
+                <li>
+                    <a class="dropdown-item d-flex align-items-center gap-2" asp-action="ExportExcel" asp-route-q="@search" asp-route-status="@status" asp-route-brandId="@brandId" asp-route-categoryId="@categoryId" asp-route-stockFilter="@stockFilter">
+                        <i class="bi bi-file-earmark-excel text-success"></i> Xuất file Excel (.xlsx)
+                    </a>
+                </li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <a class="dropdown-item d-flex align-items-center gap-2" href="javascript:void(0)" onclick="window.print()">
+                        <i class="bi bi-printer text-secondary"></i> In / Lưu PDF qua trình duyệt
+                    </a>
+                </li>
+            </ul>
+        </div>
+
         @if (!string.IsNullOrWhiteSpace(search) || status != "all" || brandId.HasValue || categoryId.HasValue || stockFilter != "all" || imageFilter != "all" || sort != "id-asc")
         {
             <a asp-action="Index" class="btn btn-sm btn-outline-secondary" title="Đặt lại bộ lọc">
@@ -375,10 +394,10 @@
                                             <i class="bi bi-pencil"></i>
                                             <span>Sửa</span>
                                         </a>
-                                        <form asp-action="ToggleVisibility" method="post" class="d-inline">
+                                        <form asp-action="ToggleVisibility" method="post" class="d-inline form-toggle-visibility">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="id" value="@product.MaSanPham" />
-                                            <button type="submit" class="btn btn-sm @(product.TrangThaiSanPham == "Ẩn" ? "btn-outline-success" : "btn-outline-secondary")" title="@(product.TrangThaiSanPham == "Ẩn" ? "Cho phép hiển thị ra cửa hàng" : "Ẩn sản phẩm khỏi khách hàng")">
+                                            <button type="submit" class="btn btn-sm @(product.TrangThaiSanPham == "Ẩn" ? "btn-outline-success" : "btn-outline-secondary") btn-toggle-vis" title="@(product.TrangThaiSanPham == "Ẩn" ? "Cho phép hiển thị ra cửa hàng" : "Ẩn sản phẩm khỏi khách hàng")">
                                                 <i class="bi @(product.TrangThaiSanPham == "Ẩn" ? "bi-eye" : "bi-eye-slash")"></i>
                                             </button>
                                         </form>
@@ -509,3 +528,95 @@
         }
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+            document.querySelectorAll(".form-toggle-visibility").forEach(form => {
+                form.addEventListener("submit", async function (e) {
+                    e.preventDefault();
+                    const btn = this.querySelector(".btn-toggle-vis");
+                    if (!btn || btn.disabled) return;
+
+                    const originalHtml = btn.innerHTML;
+                    btn.disabled = true;
+                    btn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>';
+
+                    try {
+                        const formData = new FormData(this);
+                        const response = await fetch(this.action, {
+                            method: "POST",
+                            body: formData,
+                            headers: {
+                                "X-Requested-With": "XMLHttpRequest"
+                            }
+                        });
+
+                        if (response.ok) {
+                            const contentType = response.headers.get("content-type") || "";
+                            if (!contentType.includes("application/json") || response.redirected) {
+                                // Server redirect về trang đăng nhập hoặc trang HTML
+                                btn.innerHTML = originalHtml;
+                                if (window.EmuaNotify && typeof window.EmuaNotify.error === 'function') {
+                                    window.EmuaNotify.error("Phiên đăng nhập đã hết hạn. Vui lòng tải lại trang.");
+                                }
+                                return;
+                            }
+
+                            const data = await response.json();
+                            if (data.success) {
+                                const row = this.closest("tr");
+                                const statusCell = row ? row.querySelector("td.text-center.text-nowrap") : null;
+                                
+                                if (data.isHidden) {
+                                    btn.className = "btn btn-sm btn-outline-success btn-toggle-vis";
+                                    btn.title = "Cho phép hiển thị ra cửa hàng";
+                                    btn.innerHTML = '<i class="bi bi-eye"></i>';
+                                    if (statusCell) {
+                                        statusCell.innerHTML = '<span class="status-badge hidden"><i class="bi bi-eye-slash"></i> Đang ẩn</span>';
+                                    }
+                                } else {
+                                    btn.className = "btn btn-sm btn-outline-secondary btn-toggle-vis";
+                                    btn.title = "Ẩn sản phẩm khỏi khách hàng";
+                                    btn.innerHTML = '<i class="bi bi-eye-slash"></i>';
+                                    if (statusCell) {
+                                        statusCell.innerHTML = '<span class="status-badge active"><i class="bi bi-check-circle"></i> ' + (data.status || 'Còn hàng') + '</span>';
+                                    }
+                                }
+
+                                if (window.EmuaNotify && typeof window.EmuaNotify.success === 'function') {
+                                    window.EmuaNotify.success(data.message);
+                                }
+                            } else {
+                                btn.innerHTML = originalHtml;
+                                if (window.EmuaNotify && typeof window.EmuaNotify.error === 'function') {
+                                    window.EmuaNotify.error(data.message || "Không thể cập nhật trạng thái.");
+                                }
+                            }
+                        } else if (response.status === 401 || response.status === 403) {
+                            btn.innerHTML = originalHtml;
+                            if (window.EmuaNotify && typeof window.EmuaNotify.error === 'function') {
+                                window.EmuaNotify.error("Phiên đăng nhập đã hết hạn hoặc bạn không có quyền thực hiện. Vui lòng đăng nhập lại.");
+                            } else {
+                                alert("Phiên làm việc đã hết hạn. Vui lòng tải lại trang.");
+                            }
+                        } else {
+                            btn.innerHTML = originalHtml;
+                            if (window.EmuaNotify && typeof window.EmuaNotify.error === 'function') {
+                                window.EmuaNotify.error("Lỗi máy chủ (" + response.status + "). Vui lòng thử lại.");
+                            }
+                        }
+                    } catch (err) {
+                        console.error("AJAX error:", err);
+                        btn.innerHTML = originalHtml;
+                        if (window.EmuaNotify && typeof window.EmuaNotify.error === 'function') {
+                            window.EmuaNotify.error("Mất kết nối mạng hoặc lỗi hệ thống. Vui lòng kiểm tra lại đường truyền.");
+                        }
+                    } finally {
+                        btn.disabled = false;
+                    }
+                });
+            });
+        });
+    </script>
+}

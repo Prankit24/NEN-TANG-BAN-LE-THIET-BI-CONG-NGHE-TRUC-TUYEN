@@ -1,0 +1,53 @@
+﻿{
+  "Sections": [
+    {
+      "SectionKey": "hero",
+      "DisplayName": "Hero Banner \u0026 Danh m\u1EE5c nhanh",
+      "Description": "Banner ch\u00EDnh trang ch\u1EE7 k\u00E8m thanh truy c\u1EADp danh m\u1EE5c nhanh",
+      "DisplayOrder": 1,
+      "IsEnabled": true
+    },
+    {
+      "SectionKey": "flash_sale",
+      "DisplayName": "Flash Sale gi\u00E1 s\u1ED1c",
+      "Description": "S\u1EA3n ph\u1EA9m gi\u1EA3m gi\u00E1 s\u1ED1c k\u00E8m \u0111\u1ED3ng h\u1ED3 \u0111\u1EBFm ng\u01B0\u1EE3c v\u00E0 ti\u1EBFn \u0111\u1ED9 b\u00E1n",
+      "DisplayOrder": 2,
+      "IsEnabled": true
+    },
+    {
+      "SectionKey": "categories",
+      "DisplayName": "Danh m\u1EE5c n\u1ED5i b\u1EADt",
+      "Description": "L\u01B0\u1EDBi th\u1EBB danh m\u1EE5c s\u1EA3n ph\u1EA9m c\u00F3 icon l\u1ECDc nhanh",
+      "DisplayOrder": 3,
+      "IsEnabled": true
+    },
+    {
+      "SectionKey": "featured_products",
+      "DisplayName": "S\u1EA3n ph\u1EA9m n\u1ED5i b\u1EADt",
+      "Description": "Danh s\u00E1ch s\u1EA3n ph\u1EA9m n\u1ED5i b\u1EADt theo tab danh m\u1EE5c",
+      "DisplayOrder": 4,
+      "IsEnabled": true
+    },
+    {
+      "SectionKey": "ai_advisor",
+      "DisplayName": "Tr\u1EE3 l\u00FD t\u01B0 v\u1EA5n AI EMUA",
+      "Description": "Kh\u1ED1i gi\u1EDBi thi\u1EC7u v\u00E0 n\u00FAt m\u1EDF nhanh Tr\u1EE3 l\u00FD AI t\u01B0 v\u1EA5n c\u1EA5u h\u00ECnh",
+      "DisplayOrder": 5,
+      "IsEnabled": true
+    },
+    {
+      "SectionKey": "commitments",
+      "DisplayName": "Cam k\u1EBFt d\u1ECBch v\u1EE5 tin c\u1EADy",
+      "Description": "4 cam k\u1EBFt: Mi\u1EC5n ph\u00ED v\u1EADn chuy\u1EC3n, Ch\u00EDnh h\u00E3ng, \u0110\u1ED5i tr\u1EA3 30 ng\u00E0y, H\u1ED7 tr\u1EE3 24/7",
+      "DisplayOrder": 6,
+      "IsEnabled": true
+    },
+    {
+      "SectionKey": "brands",
+      "DisplayName": "Th\u01B0\u01A1ng hi\u1EC7u \u0111\u1ED1i t\u00E1c chi\u1EBFn l\u01B0\u1EE3c",
+      "Description": "Logo c\u00E1c th\u01B0\u01A1ng hi\u1EC7u c\u00F4ng ngh\u1EC7 \u0111\u1ED1i t\u00E1c c\u1EE7a EMUA",
+      "DisplayOrder": 7,
+      "IsEnabled": true
+    }
+  ]
+}

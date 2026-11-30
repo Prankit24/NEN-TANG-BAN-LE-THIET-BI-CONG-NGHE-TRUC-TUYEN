@@ -1,6 +1,7 @@
 ﻿using EMua.Data;
 using EMua.Models.Database;
 using EMua.Models.ViewModels;
+using EMua.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -12,14 +13,43 @@ namespace EMua.Areas.Admin.Controllers
     public class ReportController : Controller
     {
         private readonly EMuaDbContext _context;
+        private readonly ReportCenterService _reportCenterService;
 
         private const decimal TaxRate = 0.05m;        // VAT ~5%
         private const decimal OperatingRate = 0.40m;  // Giá vốn & vận hành ~40%
         private const decimal MonthlyStaffSalary = 0m;
 
-        public ReportController(EMuaDbContext context)
+        public ReportController(EMuaDbContext context, ReportCenterService reportCenterService)
         {
             _context = context;
+            _reportCenterService = reportCenterService;
+        }
+
+        // =========================================================
+        // TRUNG TÂM BÁO CÁO LINH HOẠT (DYNAMIC REPORT CENTER)
+        // =========================================================
+        [HttpPost]
+        public async Task<IActionResult> PreviewReport([FromBody] ReportRequestViewModel req)
+        {
+            if (req == null) return BadRequest("Yêu cầu không hợp lệ.");
+            var preview = await _reportCenterService.GeneratePreviewAsync(req, isAdmin: true);
+            return Json(preview);
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> DynamicExport([FromQuery] ReportRequestViewModel req)
+        {
+            if (req == null) return BadRequest("Yêu cầu không hợp lệ.");
+            var (bytes, fileName) = await _reportCenterService.ExportExcelAsync(req, isAdmin: true, User.Identity?.Name ?? "Admin");
+            return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> PrintReport([FromQuery] ReportRequestViewModel req)
+        {
+            if (req == null) return BadRequest("Yêu cầu không hợp lệ.");
+            var pkg = await _reportCenterService.BuildReportDataPackageAsync(req, isAdmin: true, User.Identity?.Name ?? "Admin");
+            return View("~/Views/Shared/_ReportPrintView.cshtml", pkg);
         }
 
         private bool IsSuccessOrder(string? status)
@@ -29,7 +59,7 @@ namespace EMua.Areas.Admin.Controllers
 
         public async Task<IActionResult> Index(string filterType = "month", int? month = null, int? quarter = null, int? year = null)
         {
-            var now = DateTime.Now;
+            var now = OrderRules.VietnamNow();
             filterType = filterType == "quarter" ? "quarter" : "month";
 
             int targetYear = Math.Clamp(year ?? now.Year, 2024, now.Year);

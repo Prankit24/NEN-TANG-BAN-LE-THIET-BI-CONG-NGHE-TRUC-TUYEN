@@ -1,4 +1,9 @@
 @using System.Security.Claims
+@inject EMua.Services.ContactSettingsService ContactSettingsService
+@{
+    var contactHotline = ContactSettingsService.Get().Hotline;
+    var contactHotlineTel = new string((contactHotline ?? "18002005").Where(char.IsDigit).ToArray());
+}
 @using Microsoft.EntityFrameworkCore
 @inject EMua.Data.EMuaDbContext DbContext
 @{
@@ -124,7 +129,7 @@
                     <span class="marquee-divider" aria-hidden="true">✦</span>
                     <span class="marquee-item">
                         <i class="bi bi-telephone-fill text-info" aria-hidden="true"></i>
-                        <span>Hotline: <a href="tel:18002005" class="marquee-link"><strong>1800 2005</strong></a> (Miễn phí cước)</span>
+                        <span>Hotline: <a href="tel:@contactHotlineTel" class="marquee-link"><strong>@contactHotline</strong></a> (Miễn phí cước)</span>
                     </span>
                     <span class="marquee-divider" aria-hidden="true">✦</span>
                     <span class="marquee-item">
@@ -153,7 +158,7 @@
                     <span class="marquee-divider" aria-hidden="true">✦</span>
                     <span class="marquee-item">
                         <i class="bi bi-telephone-fill text-info" aria-hidden="true"></i>
-                        <span>Hotline: <a href="tel:18002005" class="marquee-link" tabindex="-1"><strong>1800 2005</strong></a> (Miễn phí cước)</span>
+                        <span>Hotline: <a href="tel:@contactHotlineTel" class="marquee-link" tabindex="-1"><strong>@contactHotline</strong></a> (Miễn phí cước)</span>
                     </span>
                     <span class="marquee-divider" aria-hidden="true">✦</span>
                     <span class="marquee-item">

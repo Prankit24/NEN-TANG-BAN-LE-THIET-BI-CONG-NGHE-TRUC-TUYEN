@@ -1,4 +1,8 @@
-﻿/* Star Rating Component */
+﻿/* =====================================================
+   EMUA Review CSS — Star Rating + Image Components
+   ===================================================== */
+
+/* Star Rating Component */
 .star-rating-input {
     direction: rtl;
     display: inline-flex;
@@ -35,3 +39,209 @@
     .star-rating-input label.active i {
         color: #f59e0b !important;
     }
+
+/* =====================================================
+   Upload Preview Grid (Form)
+   ===================================================== */
+.upload-preview-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+.upload-preview-item {
+    position: relative;
+    width: 80px;
+    height: 80px;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 2px solid #e5e7eb;
+    cursor: pointer;
+    transition: border-color 0.2s, opacity 0.2s;
+}
+
+    .upload-preview-item img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+
+    .upload-preview-item .remove-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0,0,0,0);
+        transition: background 0.2s;
+        cursor: pointer;
+    }
+
+    .upload-preview-item:hover .remove-overlay {
+        background: rgba(0,0,0,0.35);
+    }
+
+    .upload-preview-item .remove-icon {
+        color: #fff;
+        font-size: 1.5rem;
+        opacity: 0;
+        transition: opacity 0.2s;
+        pointer-events: none;
+    }
+
+    .upload-preview-item:hover .remove-icon {
+        opacity: 1;
+    }
+
+    .upload-preview-item.marked-remove {
+        opacity: 0.4;
+        border-color: #ef4444;
+    }
+
+    .upload-preview-item.marked-remove .remove-icon {
+        opacity: 1;
+        color: #ef4444;
+    }
+
+/* Upload area */
+.review-upload-area {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px;
+    border: 2px dashed #d1d5db;
+    border-radius: 10px;
+    background: #fafafa;
+    cursor: default;
+    transition: border-color 0.2s;
+}
+
+    .review-upload-area:hover {
+        border-color: #6366f1;
+    }
+
+/* =====================================================
+   Review Image Strip (Product Detail — Reader View)
+   ===================================================== */
+.review-image-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+.review-thumb {
+    width: 64px;
+    height: 64px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid #e5e7eb;
+    cursor: pointer;
+    transition: transform 0.15s, border-color 0.15s;
+}
+
+    .review-thumb:hover {
+        transform: scale(1.08);
+        border-color: #6366f1;
+    }
+
+/* =====================================================
+   Lightbox Overlay
+   ===================================================== */
+#reviewLightbox {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    background: rgba(0,0,0,0.88);
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+}
+
+    #reviewLightbox.active {
+        display: flex;
+    }
+
+.lightbox-inner {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 92vw;
+    max-height: 88vh;
+}
+
+#lightboxImg {
+    max-width: 88vw;
+    max-height: 80vh;
+    object-fit: contain;
+    border-radius: 8px;
+    box-shadow: 0 8px 48px rgba(0,0,0,0.5);
+    user-select: none;
+}
+
+.lightbox-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    background: rgba(255,255,255,0.15);
+    border: none;
+    color: #fff;
+    font-size: 1.75rem;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+    z-index: 2;
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+}
+
+    .lightbox-btn:hover {
+        background: rgba(255,255,255,0.3);
+    }
+
+#lightboxPrev { left: -60px; }
+#lightboxNext { right: -60px; }
+
+#lightboxClose {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    background: rgba(255,255,255,0.15);
+    border: none;
+    color: #fff;
+    font-size: 1.5rem;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+    z-index: 10001;
+}
+
+    #lightboxClose:hover { background: rgba(255,255,255,0.3); }
+
+#lightboxCounter {
+    color: rgba(255,255,255,0.7);
+    font-size: 0.875rem;
+    margin-top: 12px;
+    letter-spacing: 0.03em;
+}
+
+@media (max-width: 600px) {
+    #lightboxPrev { left: 4px; }
+    #lightboxNext { right: 4px; }
+    #lightboxImg { max-width: 95vw; max-height: 70vh; }
+    .lightbox-btn { width: 36px; height: 36px; font-size: 1.25rem; }
+}

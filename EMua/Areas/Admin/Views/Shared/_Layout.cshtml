@@ -353,20 +353,6 @@
             </header>
 
             <section class="admin-content">
-                @if (TempData["SuccessMessage"] != null)
-                {
-                    <div class="alert alert-success border mb-3 py-2 d-flex align-items-center gap-2">
-                        <i class="bi bi-check-circle-fill"></i>
-                        <span>@TempData["SuccessMessage"]</span>
-                    </div>
-                }
-                @if (TempData["ErrorMessage"] != null)
-                {
-                    <div class="alert alert-danger border mb-3 py-2 d-flex align-items-center gap-2">
-                        <i class="bi bi-exclamation-triangle-fill"></i>
-                        <span>@TempData["ErrorMessage"]</span>
-                    </div>
-                }
                 @await Html.PartialAsync("_ToastNotification")
                 @RenderBody()
             </section>

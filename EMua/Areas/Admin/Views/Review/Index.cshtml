@@ -30,22 +30,6 @@
         </div>
     </div>
 
-    @if (!string.IsNullOrEmpty(successMessage))
-    {
-        <div class="alert alert-success border mb-4 py-2 d-flex align-items-center gap-2">
-            <i class="bi bi-check-circle-fill"></i>
-            <span>@successMessage</span>
-        </div>
-    }
-
-    @if (!string.IsNullOrEmpty(errorMessage))
-    {
-        <div class="alert alert-danger border mb-4 py-2 d-flex align-items-center gap-2">
-            <i class="bi bi-exclamation-triangle-fill"></i>
-            <span>@errorMessage</span>
-        </div>
-    }
-
     <!-- STATS CARDS -->
     <div class="row g-3 mb-4">
         <div class="col-md-3">
@@ -96,6 +80,10 @@
 
     <!-- FILTER BAR -->
     <div class="bg-white border p-3 mb-4">
+        @{
+            var selectedProductId = ViewBag.SelectedProductId as int?;
+            var productOptions = ViewBag.ProductOptions as IEnumerable<dynamic>;
+        }
         <form method="get" class="row g-2 align-items-center">
             <div class="col-md-3">
                 <div class="input-group input-group-sm">
@@ -104,11 +92,23 @@
                 </div>
             </div>
             <div class="col-md-2">
+                <select name="productId" class="form-select form-select-sm">
+                    <option value="">Tất cả sản phẩm</option>
+                    @if (productOptions != null)
+                    {
+                        foreach (var p in productOptions)
+                        {
+                            <option value="@p.Id" selected="@(selectedProductId == (int)p.Id ? "selected" : null)">@p.Name</option>
+                        }
+                    }
+                </select>
+            </div>
+            <div class="col-md-1">
                 <select name="rating" class="form-select form-select-sm">
-                    <option value="">Tất cả số sao</option>
+                    <option value="">Sao</option>
                     @for (int r = 5; r >= 1; r--)
                     {
-                        <option value="@r" selected="@(selectedRating == r ? "selected" : null)">@r sao</option>
+                        <option value="@r" selected="@(selectedRating == r ? "selected" : null)">@r ★</option>
                     }
                 </select>
             </div>
@@ -117,6 +117,7 @@
                     <option value="all" selected="@(selectedStatus == "all" ? "selected" : null)">Tất cả trạng thái</option>
                     <option value="visible" selected="@(selectedStatus == "visible" ? "selected" : null)">Hiển thị công khai</option>
                     <option value="hidden" selected="@(selectedStatus == "hidden" ? "selected" : null)">Đã ẩn vi phạm</option>
+                    <option value="has-images" selected="@(selectedStatus == "has-images" ? "selected" : null)">Có hình ảnh (@(ViewBag.HasImagesCount ?? 0))</option>
                 </select>
             </div>
             <div class="col-md-2">
@@ -209,6 +210,19 @@
                                     <div style="max-width: 320px; white-space: pre-wrap; word-break: break-word;">
                                         @(string.IsNullOrWhiteSpace(item.BinhLuan) ? "(Không có nhận xét)" : item.BinhLuan)
                                     </div>
+                                    @if (item.HinhAnhDanhGias != null && item.HinhAnhDanhGias.Any())
+                                    {
+                                        <div class="d-flex flex-wrap gap-1 mt-2">
+                                            @foreach (var img in item.HinhAnhDanhGias.OrderBy(h => h.ThuTu))
+                                            {
+                                                <a href="@img.DuongDanAnh" target="_blank" title="Xem ảnh gốc" class="d-inline-block">
+                                                    <img src="@(img.ThumbnailUrl ?? img.DuongDanAnh)" alt="Ảnh đánh giá"
+                                                         style="width: 44px; height: 44px; object-fit: cover; border-radius: 6px; border: 1px solid #dee2e6;"
+                                                         onerror="this.onerror=null;this.src='/images/no-image.webp';" />
+                                                </a>
+                                            }
+                                        </div>
+                                    }
                                     @if (!isVisible && !string.IsNullOrEmpty(item.LyDoAn))
                                     {
                                         <div class="mt-1 small text-danger bg-danger-subtle p-1 px-2 rounded border border-danger-subtle">

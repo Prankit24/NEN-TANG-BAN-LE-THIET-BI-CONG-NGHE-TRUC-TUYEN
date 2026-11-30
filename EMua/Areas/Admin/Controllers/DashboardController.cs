@@ -77,7 +77,8 @@ namespace EMua.Areas.Admin.Controllers
             }
 
             // Determine filter period – default to current month
-            var now = DateTime.Now;
+            // Đồng bộ múi giờ chuẩn Việt Nam (OrderRules.VietnamNow) để ranh giới ngày/tháng chính xác với Somee
+            var now = EMua.Services.OrderRules.VietnamNow();
             DateTime filterStart;
             if (month.HasValue && year.HasValue)
             {
@@ -91,18 +92,29 @@ namespace EMua.Areas.Admin.Controllers
             DateTime prevStart = filterStart.AddMonths(-1);
             DateTime prevEnd = filterStart;
 
-            // Base order query (exclude cancelled)
-            var validOrders = _db.DonHangs
+            // Chuẩn hóa trạng thái đơn hàng thành công theo OrderRules
+            var successfulStatuses = EMua.Services.OrderRules.CompletedAliases;
+
+            // Base order query (loại trừ đơn hủy để tính tổng số đơn phát sinh)
+            var trackedOrders = _db.DonHangs
                 .AsNoTracking()
                 .Where(o =>
                     o.NgayDat != null && (o.TrangThaiDonHang == null || (o.TrangThaiDonHang != "Đã hủy" && o.TrangThaiDonHang != "Đã huỷ")));
 
-            var thisMonthOrders = validOrders.Where(o => o.NgayDat >= filterStart && o.NgayDat < filterEnd);
-            var lastMonthOrders = validOrders.Where(o => o.NgayDat >= prevStart && o.NgayDat < prevEnd);
+            // Đơn thành công để ghi nhận doanh thu thực tế (chuẩn hóa đồng bộ với ReportController và Staff/Dashboard)
+            var successfulOrders = _db.DonHangs
+                .AsNoTracking()
+                .Where(o => o.NgayDat != null && successfulStatuses.Contains(o.TrangThaiDonHang ?? string.Empty));
 
-            // KPI calculations
-            var revenueThisMonth = await thisMonthOrders.SumAsync(o => o.TongTien ?? 0);
-            var revenueLastMonth = await lastMonthOrders.SumAsync(o => o.TongTien ?? 0);
+            var thisMonthOrders = trackedOrders.Where(o => o.NgayDat >= filterStart && o.NgayDat < filterEnd);
+            var lastMonthOrders = trackedOrders.Where(o => o.NgayDat >= prevStart && o.NgayDat < prevEnd);
+
+            var thisMonthSuccessful = successfulOrders.Where(o => o.NgayDat >= filterStart && o.NgayDat < filterEnd);
+            var lastMonthSuccessful = successfulOrders.Where(o => o.NgayDat >= prevStart && o.NgayDat < prevEnd);
+
+            // KPI calculations: Doanh thu thực tế từ đơn hoàn thành, số lượng đơn tính trên đơn hợp lệ phát sinh
+            var revenueThisMonth = await thisMonthSuccessful.SumAsync(o => o.TongTien ?? 0);
+            var revenueLastMonth = await lastMonthSuccessful.SumAsync(o => o.TongTien ?? 0);
             var orderCountThisMonth = await thisMonthOrders.CountAsync();
             var orderCountLastMonth = await lastMonthOrders.CountAsync();
 
@@ -115,8 +127,8 @@ namespace EMua.Areas.Admin.Controllers
                 .CountAsync(u =>
                     u.MaQuyen == 3 && u.NgayTao >= prevStart && u.NgayTao < prevEnd);
 
-            // 12‑month revenue for chart
-            var rawMonthlyRevenue = await validOrders
+            // 12‑month revenue for chart (theo doanh thu thực tế đơn thành công)
+            var rawMonthlyRevenue = await successfulOrders
                 .Where(o => o.NgayDat >= new DateTime(now.Year, 1, 1) && o.NgayDat < new DateTime(now.Year + 1, 1, 1))
                 .GroupBy(o => o.NgayDat!.Value.Month)
                 .Select(g => new { Month = g.Key, Revenue = g.Sum(o => o.TongTien ?? 0) })
@@ -125,9 +137,9 @@ namespace EMua.Areas.Admin.Controllers
                 .Select(m => rawMonthlyRevenue.FirstOrDefault(x => x.Month == m)?.Revenue ?? 0)
                 .ToList();
 
-            // Category sales (top 6)
+            // Category sales (top 6 theo đơn thành công)
             var categorySales = await (from detail in _db.ChiTietDonHangs.AsNoTracking()
-                                      join order in validOrders on detail.MaDonHang equals order.MaDonHang
+                                      join order in successfulOrders on detail.MaDonHang equals order.MaDonHang
                                       join variant in _db.BienTheSanPhams.AsNoTracking() on detail.MaBienThe equals variant.MaBienThe
                                       join product in _db.SanPhams.AsNoTracking() on variant.MaSanPham equals product.MaSanPham
                                       join cat in _db.DanhMucSanPhams.AsNoTracking() on product.MaDanhMuc equals cat.MaDanhMuc
@@ -166,10 +178,17 @@ namespace EMua.Areas.Admin.Controllers
                 .Take(5)
                 .ToListAsync();
 
-            // Staff stats (MaQuyen != 3)
-            var staffTotal = await _db.NguoiDungs.AsNoTracking().CountAsync(u => u.MaQuyen != 3);
-            var staffActive = await _db.NguoiDungs.AsNoTracking().CountAsync(u => u.MaQuyen != 3 && u.TrangThai);
-            var staffLocked = await _db.NguoiDungs.AsNoTracking().CountAsync(u => u.MaQuyen != 3 && !u.TrangThai);
+            // Tối ưu hóa truy vấn Staff stats: Gộp 3 câu Count riêng lẻ thành 1 câu GroupBy duy nhất để giảm 2 round-trip Supabase
+            var staffStats = await _db.NguoiDungs
+                .AsNoTracking()
+                .Where(u => u.MaQuyen != 3)
+                .GroupBy(u => u.TrangThai)
+                .Select(g => new { TrangThai = g.Key, Count = g.Count() })
+                .ToListAsync();
+
+            var staffActive = staffStats.FirstOrDefault(s => s.TrangThai)?.Count ?? 0;
+            var staffLocked = staffStats.FirstOrDefault(s => !s.TrangThai)?.Count ?? 0;
+            var staffTotal = staffActive + staffLocked;
 
             // Recent staff accounts (latest 5, non‑customer)
             var recentAccounts = await (from u in _db.NguoiDungs.AsNoTracking()

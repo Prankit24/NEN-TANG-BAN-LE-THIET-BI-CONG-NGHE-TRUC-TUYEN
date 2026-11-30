@@ -83,5 +83,9 @@ public partial class DonHang
 
     /// <summary>Đường dẫn ảnh xác nhận đã giao hàng (do nhân viên upload khi hoàn tất).</summary>
     public string? AnhXacNhanGiao { get; set; }
+
+    /// <summary>Thời điểm đơn hàng thực sự hoàn thành giao hàng (theo Order Workflow).</summary>
+    [Column(TypeName = "timestamp without time zone")]
+    public DateTime? NgayHoanThanh { get; set; }
 }
 
