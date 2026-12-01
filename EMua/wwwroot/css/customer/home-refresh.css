@@ -1934,8 +1934,20 @@ body.emua-home-page .main-content {
 
 .ep-dark-card {
     background: #ffffff !important;
+    color: #0f172a;
     border: none !important;
     border-radius: 14px !important;
+}
+
+.ep-dark-card .ep-card-title,
+.ep-dark-card .ep-card-title a,
+.ep-dark-card h3 a {
+    color: #0f172a;
+}
+
+.ep-dark-card .ep-card-title a:hover,
+.ep-dark-card h3 a:hover {
+    color: #2563eb;
 }
 
 .ep-price-flash {

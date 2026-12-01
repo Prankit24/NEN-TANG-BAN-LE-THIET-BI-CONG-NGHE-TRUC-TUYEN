@@ -168,17 +168,22 @@ public class CartController : Controller
                 subtotal = 0m
             });
 
-        var items = await _db.ChiTietGioHangs
-            .Include(x => x.MaBienTheNavigation)
+        var summary = await _db.ChiTietGioHangs
+            .AsNoTracking()
             .Where(x => x.MaNguoiDung == userId)
-            .ToListAsync();
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                count = g.Sum(x => x.SoLuong),
+                subtotal = g.Sum(x => x.SoLuong * x.MaBienTheNavigation.Gia)
+            })
+            .FirstOrDefaultAsync();
 
         return Json(new
         {
             success = true,
-            count = items.Sum(x => x.SoLuong),
-            subtotal = items.Sum(x =>
-                x.SoLuong * x.MaBienTheNavigation.Gia)
+            count = summary?.count ?? 0,
+            subtotal = summary?.subtotal ?? 0m
         });
     }
 

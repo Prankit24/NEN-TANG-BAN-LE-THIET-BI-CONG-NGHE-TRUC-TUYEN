@@ -367,7 +367,7 @@ public class OrderController : Controller
         session.AddMessage("Bạn", text, false);
         OrderChatSessionStore.Touch(session);
 
-        return Json(new { success = true, senderName = "Bạn", message = text, isStaff = false, time = DateTime.Now.ToString("HH:mm") });
+        return Json(new { success = true, senderName = "Bạn", message = text, isStaff = false, time = EMua.Helpers.TimeZoneHelper.NowVietnam().ToString("HH:mm") });
     }
 
     [HttpPost]

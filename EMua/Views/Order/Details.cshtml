@@ -203,7 +203,7 @@
         {
             <div class="delivery-proof-block">
                 <span><i class="bi bi-camera-fill me-1"></i>Ảnh xác nhận đã giao hàng:</span>
-                <img src="@Model.DeliveryProofImageUrl" alt="Ảnh xác nhận giao hàng" />
+                <img src="@Model.DeliveryProofImageUrl" alt="Ảnh xác nhận giao hàng" loading="lazy" onerror="this.onerror=null;this.src='/images/no-image.png';" />
             </div>
         }
     </div>
@@ -866,7 +866,12 @@
             const returnForm = document.querySelector('#tabReturnSection form');
             if (returnForm) returnForm.addEventListener('submit', function (e) { if (!validateReturnItems()) e.preventDefault(); });
             checkCustomerChatStatus();
-            setInterval(() => { if (customerChatActive) loadCustomerMessages(); }, 2500);
+            let isPollingCustomerChat = false;
+            setInterval(async () => {
+                if (!customerChatActive || isPollingCustomerChat || document.hidden) return;
+                isPollingCustomerChat = true;
+                try { await loadCustomerMessages(); } finally { isPollingCustomerChat = false; }
+            }, 2500);
         });
 
         window.addEventListener('pagehide', function () {
