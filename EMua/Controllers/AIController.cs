@@ -117,9 +117,10 @@ namespace EMua.Controllers
             }
             chatState ??= new ChatConversationState();
 
-            // Kiểm tra câu hỏi tiếp nối (Ví dụ: "ram bao nhiêu", "con này pin thế nào", "dùng để lập trình liệu có ổn không")
+            // Kiểm tra câu hỏi tiếp nối sản phẩm HOẶC điều chỉnh nhu cầu đa lượt trong ConversationContext
             var hasActiveProduct = chatState.LastProductId.HasValue || chatState.LastProducts.Any();
             var isFollowUp = hasActiveProduct && RecommendationService.IsFollowUpQuery(request.Message);
+            var isProfileRefinement = chatState.Context?.ActiveProfile != null && IsProfileRefinementQuery(request.Message);
 
             // 1. Phân loại câu hỏi
             DomainPrediction prediction;
@@ -131,7 +132,7 @@ namespace EMua.Controllers
 
                 // Nếu là câu hỏi tiếp nối trong phiên chat công nghệ hoặc tương tác thông thường, bỏ qua từ chối nhầm
                 var isCommonInteraction = IsCommonStoreInteraction(request.Message);
-                if ((isFollowUp || isCommonInteraction) && !prediction.IsTechnology)
+                if ((isFollowUp || isProfileRefinement || isCommonInteraction) && !prediction.IsTechnology)
                 {
                     prediction = new DomainPrediction { IsTechnology = true };
                 }
@@ -237,11 +238,13 @@ namespace EMua.Controllers
                 }
             }
 
-            // 3. Truy vấn Supabase cho câu hỏi tìm kiếm mới hoặc câu hỏi cần Gemini
-            var isShopping = isFollowUp || RecommendationService.IsShoppingQuery(request.Message);
+            // 3. Truy vấn Supabase cho câu hỏi tìm kiếm mới hoặc điều chỉnh nhu cầu đa lượt
+            var isShopping = isFollowUp || isProfileRefinement || RecommendationService.IsShoppingQuery(request.Message);
             string productContext;
             List<ProductRecommendationDto> recommendedProducts;
             decimal? lowestExistingPrice;
+            ShoppingProfile? activeTurnProfile = null;
+            SmartAdvisorResponse? engineResult = null;
 
             try
             {
@@ -250,18 +253,23 @@ namespace EMua.Controllers
                 recommendedProducts = new List<ProductRecommendationDto>();
                 lowestExistingPrice = null;
 
-                // Sử dụng Scoring Engine mới cho câu hỏi tư vấn mới khi nhận diện được danh mục hoặc mục đích sử dụng
+                // Sử dụng Scoring Engine + ConversationContext cho câu hỏi tư vấn mới hoặc thay đổi điều kiện (ngân sách/thương hiệu/mục đích)
                 if (isShopping && !isFollowUp)
                 {
-                    var profile = _entityExtractor.ExtractProfile(request.Message);
+                    var profile = MergeConversationalProfile(
+                        isProfileRefinement ? chatState.Context?.ActiveProfile : null,
+                        request.Message,
+                        _entityExtractor);
+
                     if (profile.ProductCategory != "All" || profile.PrimaryPurpose != "General")
                     {
-                        var scoredRes = await _scoringEngine.EvaluateAsync(profile, allowNearBudgetFallback: false, cancellationToken);
-                        lowestExistingPrice = scoredRes.LowestCategoryPrice;
+                        activeTurnProfile = profile;
+                        engineResult = await _scoringEngine.EvaluateAsync(profile, allowNearBudgetFallback: true, cancellationToken);
+                        lowestExistingPrice = engineResult.LowestCategoryPrice;
 
-                        if (scoredRes.TopProducts.Count > 0)
+                        if (engineResult.ExactMatches.Count > 0)
                         {
-                            recommendedProducts = scoredRes.TopProducts.Select(p => new ProductRecommendationDto(
+                            recommendedProducts = engineResult.ExactMatches.Select(p => new ProductRecommendationDto(
                                 Id: p.ProductId,
                                 Name: p.ProductName,
                                 MinPrice: p.RecommendedVariant.Price,
@@ -269,21 +277,45 @@ namespace EMua.Controllers
                                 ImageUrl: p.ImageUrl,
                                 DetailUrl: p.DetailUrl,
                                 Description: string.Join(" • ", p.Strengths.Take(2)),
-                                Specs: $"Điểm phù hợp: {p.Score.TotalScore:0.0}/100 | CPU: {p.Specs.CpuModel ?? "N/A"}, RAM: {(p.Specs.RamGb.HasValue ? p.Specs.RamGb + "GB" : "N/A")}"
+                                Specs: $"Điểm phù hợp: {p.Score.TotalScore:0.0}/100 | Dữ liệu: {p.DataCompletenessPercent:0}% | CPU: {p.Specs.CpuModel ?? "N/A"}, RAM: {(p.Specs.RamGb.HasValue ? p.Specs.RamGb + "GB" : "N/A")}"
                             )).ToList();
 
                             var sbCtx = new System.Text.StringBuilder();
-                            foreach (var sp in scoredRes.TopProducts)
+                            foreach (var sp in engineResult.ExactMatches)
                             {
-                                sbCtx.AppendLine($"- [{sp.CategoryName}] {sp.ProductName} ({sp.RecommendedVariant.Label}) | Giá: {sp.RecommendedVariant.Price:N0}đ | Điểm phù hợp: {sp.Score.TotalScore:0.0}/100 | Điểm mạnh: {string.Join("; ", sp.Strengths.Take(2))}");
+                                sbCtx.AppendLine($"- [{sp.CategoryName}] {sp.ProductName} ({sp.RecommendedVariant.Label}) | Giá: {sp.RecommendedVariant.Price:N0}đ | Điểm phù hợp: {sp.Score.TotalScore:0.0}/100 | Đáp ứng: {string.Join("; ", sp.MetRequirements.Take(3))}");
                             }
                             productContext = sbCtx.ToString();
+                        }
+                        else
+                        {
+                            // NoExactMatch: Không rơi về legacy keyword search để tránh trả nhầm phụ kiện / vượt ngân sách!
+                            var sbNoMatch = new System.Text.StringBuilder();
+                            sbNoMatch.AppendLine("[KẾT QUẢ KIỂM TRA RÀNG BUỘC KHO EMUA — KHÔNG CÓ SẢN PHẨM ĐẠT ĐỦ 100% ĐIỀU KIỆN]:");
+                            sbNoMatch.AppendLine(engineResult.ExecutiveSummary);
+                            if (profile.ConflictsDetected.Count > 0)
+                            {
+                                sbNoMatch.AppendLine("Mâu thuẫn nhu cầu phát hiện: " + string.Join(" | ", profile.ConflictsDetected));
+                            }
+                            if (profile.ClarificationQuestions.Count > 0)
+                            {
+                                sbNoMatch.AppendLine("Cần hỏi lại khách: " + profile.ClarificationQuestions[0]);
+                            }
+                            if (engineResult.AlternativeMatches.Count > 0)
+                            {
+                                sbNoMatch.AppendLine("Phương án thay thế tham khảo (chưa đạt đủ điều kiện gốc):");
+                                foreach (var alt in engineResult.AlternativeMatches.Take(2))
+                                {
+                                    sbNoMatch.AppendLine($"• {alt.ProductName} ({alt.RecommendedVariant.Price:N0}đ) — Chưa đạt: {string.Join("; ", alt.UnmetRequirements.Take(2))}");
+                                }
+                            }
+                            productContext = sbNoMatch.ToString();
                         }
                     }
                 }
 
-                // Fallback sang tìm kiếm từ khóa/model cụ thể nếu Scoring Engine chưa xử lý (vd hỏi tên model cụ thể)
-                if (recommendedProducts.Count == 0 && string.IsNullOrWhiteSpace(productContext))
+                // Chỉ dùng keyword lookup cũ khi Scoring Engine chưa áp dụng (ví dụ hỏi đích danh tên model không nêu danh mục/mục đích)
+                if (activeTurnProfile == null && recommendedProducts.Count == 0 && string.IsNullOrWhiteSpace(productContext))
                 {
                     (productContext, recommendedProducts, lowestExistingPrice) =
                         await _recommendationService
@@ -331,7 +363,9 @@ namespace EMua.Controllers
             }
 
             var culture = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
-            var budget = RecommendationService.ExtractBudget(request.Message) ?? (isFollowUp ? chatState.LastBudget : null);
+            var budget = activeTurnProfile != null
+                ? new BudgetInfo(activeTurnProfile.MinBudget, activeTurnProfile.OriginalMaxBudget ?? activeTurnProfile.MaxBudget, "")
+                : (RecommendationService.ExtractBudget(request.Message) ?? (isFollowUp ? chatState.LastBudget : null));
 
             // Hậu kiểm tra: Lọc sản phẩm thỏa mãn điều kiện ngân sách và tồn kho
             var verifiedProducts = isShopping
@@ -390,11 +424,23 @@ namespace EMua.Controllers
                     ex.GetType().Name,
                     geminiTimer.ElapsedMilliseconds);
 
-                answer = GenerateFallbackAnswer(request.Message, isShopping, isFollowUp, verifiedProducts, recommendedProducts, budget, lowestExistingPrice);
+                answer = engineResult != null && engineResult.ExactMatches.Count == 0
+                    ? BuildNoExactMatchChatAnswer(engineResult)
+                    : GenerateFallbackAnswer(request.Message, isShopping, isFollowUp, verifiedProducts, recommendedProducts, budget, lowestExistingPrice);
             }
 
-            // Cập nhật lại Session ngữ cảnh nếu tìm thấy sản phẩm mới
-            if (recommendedProducts.Any() && !isFollowUp)
+            // Cập nhật lại ConversationContext & Session ngữ cảnh
+            if (activeTurnProfile != null)
+            {
+                chatState.Context.ActiveProfile = activeTurnProfile;
+                chatState.Context.ConfirmedConstraints = activeTurnProfile.MandatoryConstraints.Select(c => $"{c.Label}: {c.ExpectedValue}").ToList();
+                chatState.Context.TurnCount++;
+                chatState.Context.UpdatedAt = DateTimeOffset.UtcNow;
+                chatState.Context.LastSuggestedProductIds = recommendedProducts.Select(p => p.Id).ToList();
+                chatState.Context.FocusedProductId = recommendedProducts.FirstOrDefault()?.Id;
+            }
+
+            if ((recommendedProducts.Any() || activeTurnProfile != null) && !isFollowUp)
             {
                 chatState.LastProductId = verifiedProducts.FirstOrDefault()?.id ?? recommendedProducts.FirstOrDefault()?.Id;
                 chatState.LastProducts = recommendedProducts;
@@ -688,6 +734,77 @@ namespace EMua.Controllers
             sb.Append("Bạn có thể bấm 'Xem sản phẩm' hoặc 'Mua ngay' bên dưới để nhận thêm các ưu đãi nhé!");
             return sb.ToString();
         }
+
+        private static bool IsProfileRefinementQuery(string? message)
+        {
+            if (string.IsNullOrWhiteSpace(message)) return false;
+            var q = message.Trim().ToLowerInvariant();
+            if (RecommendationService.ExtractBudget(message) != null) return true;
+            return q.Contains("tăng lên") || q.Contains("giảm xuống") || q.Contains("nếu") ||
+                   q.Contains("đổi sang") || q.Contains("chuyển sang") || q.Contains("hãng ") ||
+                   q.Contains("thương hiệu") || q.Contains("thì sao") || q.Contains("cần thêm");
+        }
+
+        public static ShoppingProfile MergeConversationalProfile(ShoppingProfile? previous, string message, EntityExtractor extractor)
+        {
+            var turn = extractor.ExtractProfile(message);
+            if (previous == null) return turn;
+
+            // Nếu user bắt đầu hỏi 1 danh mục mới hoàn toàn khác (vd trước hỏi Laptop, giờ hỏi Điện thoại) -> reset sang turn mới
+            if (turn.ProductCategory != "All" && !string.Equals(turn.ProductCategory, previous.ProductCategory, StringComparison.OrdinalIgnoreCase))
+                return turn;
+
+            var merged = new ShoppingProfile
+            {
+                RawQuery = $"{previous.RawQuery} | {message}",
+                ParserSource = turn.ParserSource,
+                ProductCategory = turn.ProductCategory != "All" ? turn.ProductCategory : previous.ProductCategory,
+                PrimaryPurpose = turn.PrimaryPurpose != "General" ? turn.PrimaryPurpose : previous.PrimaryPurpose,
+                SecondaryPurpose = turn.SecondaryPurpose ?? previous.SecondaryPurpose,
+                MinBudget = turn.OriginalMaxBudget.HasValue || turn.MinBudget.HasValue ? turn.MinBudget : previous.MinBudget,
+                TargetBudget = turn.TargetBudget ?? previous.TargetBudget,
+                OriginalMaxBudget = turn.OriginalMaxBudget ?? previous.OriginalMaxBudget,
+                MaxBudget = turn.MaxBudget ?? previous.MaxBudget,
+                FlexibleMaxBudget = turn.FlexibleMaxBudget ?? previous.FlexibleMaxBudget,
+                PreferredBrands = turn.PreferredBrands.Count > 0 ? turn.PreferredBrands : new List<string>(previous.PreferredBrands),
+                BrandConstraintMode = turn.PreferredBrands.Count > 0 ? turn.BrandConstraintMode : previous.BrandConstraintMode,
+                PerformanceRequirement = turn.PerformanceRequirement != "Medium" ? turn.PerformanceRequirement : previous.PerformanceRequirement,
+                BatteryRequirement = turn.BatteryRequirement != "Medium" ? turn.BatteryRequirement : previous.BatteryRequirement,
+                WeightRequirement = turn.WeightRequirement != "Any" ? turn.WeightRequirement : previous.WeightRequirement,
+                UpgradeabilityNeed = turn.UpgradeabilityNeed != "NiceToHave" ? turn.UpgradeabilityNeed : previous.UpgradeabilityNeed,
+                ExpectedLifespanYears = turn.ExpectedLifespanYears ?? previous.ExpectedLifespanYears,
+                MinRamGb = turn.MinRamGb ?? previous.MinRamGb,
+                MinSsdGb = turn.MinSsdGb ?? previous.MinSsdGb,
+                RequiresDedicatedGpu = turn.RequiresDedicatedGpu || previous.RequiresDedicatedGpu,
+                RequiredGpuKeyword = turn.RequiredGpuKeyword ?? previous.RequiredGpuKeyword,
+                RequiredCpuKeyword = turn.RequiredCpuKeyword ?? previous.RequiredCpuKeyword,
+                MaxWeightKg = turn.MaxWeightKg ?? previous.MaxWeightKg,
+                SoftwareNeeds = previous.SoftwareNeeds.Union(turn.SoftwareNeeds, StringComparer.OrdinalIgnoreCase).ToList(),
+                GameNeeds = previous.GameNeeds.Union(turn.GameNeeds, StringComparer.OrdinalIgnoreCase).ToList()
+            };
+
+            EntityExtractor.BuildConstraintsAndPreferences((merged.RawQuery ?? "").ToLowerInvariant(), merged);
+            EntityExtractor.AnalyzeProfileIntegrity(merged);
+            return merged;
+        }
+
+        private static string BuildNoExactMatchChatAnswer(SmartAdvisorResponse res)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine(res.ExecutiveSummary);
+            if (res.Profile.ClarificationQuestions.Count > 0)
+                sb.AppendLine("• " + res.Profile.ClarificationQuestions[0]);
+            if (res.AlternativeMatches.Count > 0)
+            {
+                sb.AppendLine("Gợi ý tham khảo gần nhất (chưa đạt đủ điều kiện gốc):");
+                foreach (var alt in res.AlternativeMatches.Take(2))
+                {
+                    sb.AppendLine($"• {alt.ProductName} ({alt.RecommendedVariant.Price:N0}đ) — {string.Join("; ", alt.UnmetRequirements.Take(2))}");
+                }
+            }
+            sb.Append("Bạn có thể mở trang Smart Advisor để xem bảng chấm điểm và so sánh chi tiết nhé!");
+            return sb.ToString();
+        }
     }
 
     public class ChatConversationState
@@ -697,6 +814,7 @@ namespace EMua.Controllers
         public BudgetInfo? LastBudget { get; set; }
         public decimal? LastLowestPrice { get; set; }
         public string? LastQuery { get; set; }
+        public ConversationContext Context { get; set; } = new();
         public DateTimeOffset LastUpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     }
 

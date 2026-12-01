@@ -27,7 +27,11 @@ public record ProductRecommendationDto(
 public record BudgetInfo(
     decimal? MinPrice,
     decimal? MaxPrice,
-    string RawDescription
+    string RawDescription,
+    decimal? TargetPrice = null,
+    decimal? OriginalMaxPrice = null,
+    decimal? FlexibleMaxPrice = null,
+    bool IsFlexibleRange = false
 );
 
 public class RecommendationService
@@ -63,7 +67,7 @@ public class RecommendationService
                 var min = v1 < 1000m ? v1 * mult : v1;
                 var max = v2 < 1000m ? v2 * mult : v2;
                 if (min > max) (min, max) = (max, min);
-                return new BudgetInfo(min, max, $"từ {min:N0}đ đến {max:N0}đ");
+                return new BudgetInfo(min, max, $"từ {min:N0}đ đến {max:N0}đ", TargetPrice: (min + max) / 2m, OriginalMaxPrice: max, FlexibleMaxPrice: Math.Round(max * 1.10m, 0), IsFlexibleRange: false);
             }
         }
 
@@ -77,7 +81,7 @@ public class RecommendationService
             if (decimal.TryParse(mMax.Groups[1].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out var v))
             {
                 var max = v < 1000m ? v * mult : v;
-                return new BudgetInfo(null, max, $"dưới {max:N0}đ");
+                return new BudgetInfo(null, max, $"dưới {max:N0}đ", TargetPrice: max, OriginalMaxPrice: max, FlexibleMaxPrice: Math.Round(max * 1.10m, 0), IsFlexibleRange: false);
             }
         }
 
@@ -91,11 +95,13 @@ public class RecommendationService
             if (decimal.TryParse(mMin.Groups[1].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out var v))
             {
                 var min = v < 1000m ? v * mult : v;
-                return new BudgetInfo(min, null, $"trên {min:N0}đ");
+                return new BudgetInfo(min, null, $"trên {min:N0}đ", TargetPrice: min, OriginalMaxPrice: null, FlexibleMaxPrice: null, IsFlexibleRange: false);
             }
         }
 
         // 4. Mức xấp xỉ: "tầm X triệu", "tầm 10tr", "khoảng X triệu", "cỡ X tr"
+        // QUAN TRỌNG: Không tự ý nâng ngân sách bắt buộc (OriginalMaxPrice = target).
+        // FlexibleMaxPrice (+15%) chỉ dùng riêng cho nhóm phương án thay thế nếu cần.
         var approxPattern = @"(?:tầm|khoảng|cỡ|quanh|mức)\s*(\d+(?:\.\d+)?)\s*(tr|triệu|k|nghìn|ngàn)?";
         var mApprox = Regex.Match(q, approxPattern);
         if (mApprox.Success)
@@ -105,9 +111,9 @@ public class RecommendationService
             if (decimal.TryParse(mApprox.Groups[1].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out var v))
             {
                 var target = v < 1000m ? v * mult : v;
-                var min = target * 0.85m;
-                var max = target * 1.15m;
-                return new BudgetInfo(min, max, $"tầm {target:N0}đ (khoảng {min:N0}đ - {max:N0}đ)");
+                var minSoft = Math.Round(target * 0.70m, 0);
+                var flexMax = Math.Round(target * 1.15m, 0);
+                return new BudgetInfo(minSoft, target, $"mục tiêu {target:N0}đ (tối đa {target:N0}đ)", TargetPrice: target, OriginalMaxPrice: target, FlexibleMaxPrice: flexMax, IsFlexibleRange: true);
             }
         }
 
@@ -119,9 +125,9 @@ public class RecommendationService
             if (decimal.TryParse(mDirect.Groups[1].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out var v))
             {
                 var target = v < 1000m ? v * 1_000_000m : v;
-                var min = target * 0.80m;
-                var max = target * 1.15m;
-                return new BudgetInfo(min, max, $"tầm {target:N0}đ (khoảng {min:N0}đ - {max:N0}đ)");
+                var minSoft = Math.Round(target * 0.70m, 0);
+                var flexMax = Math.Round(target * 1.15m, 0);
+                return new BudgetInfo(minSoft, target, $"mục tiêu {target:N0}đ (tối đa {target:N0}đ)", TargetPrice: target, OriginalMaxPrice: target, FlexibleMaxPrice: flexMax, IsFlexibleRange: true);
             }
         }
 

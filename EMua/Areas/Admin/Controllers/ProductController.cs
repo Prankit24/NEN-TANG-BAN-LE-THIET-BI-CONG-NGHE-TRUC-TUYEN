@@ -18,9 +18,9 @@ public class ProductController : Controller
     }
 
     [HttpGet]
-    public IActionResult Index(string? q, string? status, int? brandId, int? categoryId, string? stockFilter, string? sort = "newest", int page = 1)
+    public IActionResult Index(string? q, string? status, int? brandId, int? categoryId, string? stockFilter, string? sort = "newest", int page = 1, string? imageFilter = null, string? specsFilter = null)
     {
-        return RedirectToAction("Index", "Product", new { area = "Staff", q, status, brandId, categoryId, stockFilter, sort, page });
+        return RedirectToAction("Index", "Product", new { area = "Staff", q, status, brandId, categoryId, stockFilter, sort, page, imageFilter, specsFilter });
     }
 
     [HttpGet]

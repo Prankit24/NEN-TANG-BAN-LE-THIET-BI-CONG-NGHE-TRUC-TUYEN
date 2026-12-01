@@ -8,8 +8,8 @@ using EMua.Models.AI;
 namespace EMua.Services.AI;
 
 /// <summary>
-/// Bộ phân tích thông số kỹ thuật THẬT từ chuỗi ThongSoKyThuat / MoTa / PhienBan của sản phẩm trong PostgreSQL.
-/// Nguyên tắc nghiêm ngặt: KHÔNG tự tạo thông số, KHÔNG coi thông số thiếu là đã xác thực.
+/// Bộ phân tích & chuẩn hóa thông số kỹ thuật THẬT từ ThongSoKyThuat / MoTa / TenSanPham / PhienBan.
+/// Nguyên tắc nghiêm ngặt: KHÔNG tự tạo thông số còn thiếu, KHÔNG coi dữ liệu thiếu là đã xác thực.
 /// </summary>
 public static class ProductSpecParser
 {
@@ -22,21 +22,25 @@ public static class ProductSpecParser
         IEnumerable<string?>? allVariantLabels = null)
     {
         var result = new ParsedProductSpecs();
+        var name = productName ?? string.Empty;
         var specs = specsText ?? string.Empty;
         var desc = descriptionText ?? string.Empty;
         var variant = selectedVariantLabel ?? string.Empty;
-        var combined = string.Join(" | ", new[] { specs, variant, desc }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        var combined = string.Join(" | ", new[] { specs, name, variant, desc }.Where(s => !string.IsNullOrWhiteSpace(s)));
         var combinedLower = combined.ToLowerInvariant();
         var catLower = (categoryName ?? "").ToLowerInvariant();
-        var isComputer = catLower.Contains("laptop") || (productName ?? "").ToLowerInvariant().Contains("laptop") || (productName ?? "").ToLowerInvariant().Contains("macbook");
-        var isPhoneOrTablet = catLower.Contains("điện thoại") || catLower.Contains("tablet");
+        var nameLower = name.ToLowerInvariant();
 
-        var segments = specs.Split(new[] { ',', '|', ';', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)
+        bool isComputer = catLower.Contains("laptop") || nameLower.Contains("laptop") || nameLower.Contains("macbook");
+        bool isPhoneOrTablet = catLower.Contains("điện thoại") || catLower.Contains("tablet") || catLower.Contains("smartphone");
+
+        var rawSegments = string.Join(",", new[] { specs, ExtractParenthesizedSpecs(name) }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        var segments = rawSegments.Split(new[] { ',', '|', ';', '\n', '\r', '/' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(s => s.Trim())
             .Where(s => !string.IsNullOrWhiteSpace(s))
             .ToList();
 
-        // 1. CPU
+        // 1. CPU (chuẩn hóa từ ThongSoKyThuat + tên model có ghi cấu hình)
         result.CpuModel = ExtractCpu(segments, combined);
         if (!string.IsNullOrWhiteSpace(result.CpuModel))
             result.CpuScore = ScoreCpu(result.CpuModel);
@@ -44,16 +48,16 @@ public static class ProductSpecParser
         // 2. GPU
         (result.GpuModel, result.HasDedicatedGpu, result.GpuScore) = ExtractAndScoreGpu(segments, combined, result.CpuModel);
 
-        // 3. RAM (ưu tiên thông số biến thể đang xét nếu có, ví dụ "16GB/512GB")
-        (result.RamGb, result.MaxAvailableRamGb) = ExtractRam(variant, specs, allVariantLabels);
+        // 3. RAM
+        (result.RamGb, result.MaxAvailableRamGb) = ExtractRam(variant, $"{specs} {name}", allVariantLabels);
 
-        // 4. SSD / Storage
-        (result.SsdGb, result.MaxAvailableSsdGb) = ExtractStorage(variant, specs, allVariantLabels);
+        // 4. SSD / Lưu trữ
+        (result.SsdGb, result.MaxAvailableSsdGb) = ExtractStorage(variant, $"{specs} {name}", allVariantLabels);
 
         // 5. Màn hình & tần số quét
         (result.ScreenInfo, result.ScreenInches, result.RefreshRateHz) = ExtractScreen(segments, combined);
 
-        // 6. Camera (nếu có)
+        // 6. Camera
         result.CameraText = segments.FirstOrDefault(s => Regex.IsMatch(s, @"\b(?:Camera|MP)\b", RegexOptions.IgnoreCase));
 
         // 7. Pin
@@ -62,49 +66,82 @@ public static class ProductSpecParser
         // 8. Trọng lượng
         (result.WeightText, result.WeightKg) = ExtractWeight(segments, combined);
 
-        // 9. Khả năng nâng cấp — chỉ xác nhận khi có dữ liệu hoặc kiến trúc xác thực rõ (ví dụ Apple Silicon / từ khóa nâng cấp)
-        ExtractUpgradeability(combinedLower, productName, result);
+        // 9. Khả năng nâng cấp
+        ExtractUpgradeability(combinedLower, name, result);
 
-        // 10. Ghi nhận minh bạch các thông số còn thiếu
+        // 10. Chuẩn hóa & đánh giá độ đầy đủ dữ liệu theo từng danh mục
         if (isComputer)
         {
-            if (string.IsNullOrWhiteSpace(result.CpuModel)) result.MissingSpecs.Add("CPU");
-            if (!result.RamGb.HasValue) result.MissingSpecs.Add("RAM");
-            if (!result.SsdGb.HasValue) result.MissingSpecs.Add("SSD");
-            if (string.IsNullOrWhiteSpace(result.GpuModel)) result.MissingSpecs.Add("GPU");
-            if (string.IsNullOrWhiteSpace(result.ScreenInfo)) result.MissingSpecs.Add("Màn hình");
-            if (string.IsNullOrWhiteSpace(result.BatteryText)) result.MissingSpecs.Add("Pin");
-            if (!result.WeightKg.HasValue) result.MissingSpecs.Add("Trọng lượng");
-            if (result.IsUpgradeableVerified == null) result.MissingSpecs.Add("Khả năng nâng cấp RAM/SSD");
+            int expected = 8;
+            int verified = 0;
+            if (!string.IsNullOrWhiteSpace(result.CpuModel)) verified++; else result.MissingSpecs.Add("CPU");
+            if (result.RamGb.HasValue) verified++; else result.MissingSpecs.Add("RAM");
+            if (result.SsdGb.HasValue) verified++; else result.MissingSpecs.Add("SSD");
+            if (!string.IsNullOrWhiteSpace(result.GpuModel)) verified++; else result.MissingSpecs.Add("GPU");
+            if (!string.IsNullOrWhiteSpace(result.ScreenInfo)) verified++; else result.MissingSpecs.Add("Màn hình");
+            if (!string.IsNullOrWhiteSpace(result.BatteryText)) verified++; else result.MissingSpecs.Add("Pin");
+            if (result.WeightKg.HasValue) verified++; else result.MissingSpecs.Add("Trọng lượng");
+            if (result.IsUpgradeableVerified.HasValue) verified++; else result.MissingSpecs.Add("Khả năng nâng cấp RAM/SSD");
+
+            result.VerifiedSpecsCount = verified;
+            result.TotalExpectedSpecsCount = expected;
         }
         else if (isPhoneOrTablet)
         {
-            if (string.IsNullOrWhiteSpace(result.CpuModel)) result.MissingSpecs.Add("Chip/CPU");
-            if (!result.RamGb.HasValue) result.MissingSpecs.Add("RAM");
-            if (string.IsNullOrWhiteSpace(result.BatteryText)) result.MissingSpecs.Add("Pin");
-            if (string.IsNullOrWhiteSpace(result.ScreenInfo)) result.MissingSpecs.Add("Màn hình");
+            int expected = 6;
+            int verified = 0;
+            if (!string.IsNullOrWhiteSpace(result.CpuModel)) verified++; else result.MissingSpecs.Add("Chip/CPU");
+            if (result.RamGb.HasValue) verified++; else result.MissingSpecs.Add("RAM");
+            if (result.SsdGb.HasValue) verified++; else result.MissingSpecs.Add("Bộ nhớ trong");
+            if (!string.IsNullOrWhiteSpace(result.ScreenInfo)) verified++; else result.MissingSpecs.Add("Màn hình");
+            if (!string.IsNullOrWhiteSpace(result.BatteryText)) verified++; else result.MissingSpecs.Add("Pin");
+            if (!string.IsNullOrWhiteSpace(result.CameraText)) verified++; else result.MissingSpecs.Add("Camera");
+
+            result.VerifiedSpecsCount = verified;
+            result.TotalExpectedSpecsCount = expected;
         }
-        else if (string.IsNullOrWhiteSpace(specs))
+        else
         {
-            result.MissingSpecs.Add("Thông số kỹ thuật chi tiết");
+            int expected = 2;
+            int verified = 0;
+            if (!string.IsNullOrWhiteSpace(specs)) verified++; else result.MissingSpecs.Add("Thông số kỹ thuật chi tiết");
+            if (!string.IsNullOrWhiteSpace(result.BatteryText) || combinedLower.Contains("usb") || combinedLower.Contains("bluetooth") || combinedLower.Contains("dpi"))
+                verified++;
+            else
+                result.MissingSpecs.Add("Kết nối / Pin / Chuẩn kỹ thuật");
+
+            result.VerifiedSpecsCount = verified;
+            result.TotalExpectedSpecsCount = expected;
         }
 
+        result.DataCompletenessPercent = result.TotalExpectedSpecsCount > 0
+            ? Math.Round(result.VerifiedSpecsCount * 100.0 / result.TotalExpectedSpecsCount, 0)
+            : 0;
+        result.DataCompletenessLabel = $"{result.VerifiedSpecsCount}/{result.TotalExpectedSpecsCount} thông số đã xác minh ({result.DataCompletenessPercent:0}%)";
+
         return result;
+    }
+
+    private static string ExtractParenthesizedSpecs(string name)
+    {
+        var matches = Regex.Matches(name, @"\(([^)]+)\)");
+        if (matches.Count == 0) return string.Empty;
+        return string.Join(", ", matches.Select(m => m.Groups[1].Value));
     }
 
     private static string? ExtractCpu(List<string> segments, string combined)
     {
         foreach (var seg in segments)
         {
-            if (Regex.IsMatch(seg, @"\b(CPU|Chip|Vi xử lý|Intel|AMD|Ryzen|Apple\s*M\d|Snapdragon|Exynos|Dimensity|Helio|MediaTek)\b", RegexOptions.IgnoreCase))
+            if (Regex.IsMatch(seg, @"\b(CPU|Chip|Vi xử lý|Intel|Core\s*(?:Ultra|\d|i\d)|AMD|Ryzen|Apple\s*M\d|Snapdragon|Exynos|Dimensity|Helio|MediaTek|A1[3-8]\b)\b", RegexOptions.IgnoreCase))
             {
                 var clean = Regex.Replace(seg, @"^(?:CPU|Bộ vi xử lý|Vi xử lý|Chip)\s*[:=-]?\s*", "", RegexOptions.IgnoreCase).Trim();
-                if (!string.IsNullOrWhiteSpace(clean))
+                if (!string.IsNullOrWhiteSpace(clean) && clean.Length <= 80)
                     return clean;
             }
         }
 
-        var fallbackMatch = Regex.Match(combined, @"\b((?:Intel\s+Core\s+(?:Ultra\s+\d+|i[3579](?:-\d{4,5}[A-Z]{0,2})?)|AMD\s+Ryzen\s+\d+(?:\s+\d{4}[A-Z]{0,2})?|Apple\s+M[1-4](?:\s+(?:Pro|Max|Ultra))?|Snapdragon\s+[\w\s]+|Exynos\s+\d+|Dimensity\s+\d+|A1[3-8]\s*(?:Pro|Bionic)?))\b", RegexOptions.IgnoreCase);
+        var fallbackMatch = Regex.Match(combined, @"\b((?:Intel\s+Core\s+(?:Ultra\s+\d+|i[3579](?:-\d{4,5}[A-Z]{0,2})?|\d-\d{3,4}[A-Z]?)|Core\s+\d-\d{3,4}[A-Z]?|AMD\s+Ryzen\s+\d+(?:\s+\d{4}[A-Z]{0,2})?|Apple\s+M[1-4](?:\s+(?:Pro|Max|Ultra))?|Snapdragon\s+[\w\s]+|Exynos\s+\d+|Dimensity\s+\d+|Helio\s+[A-Z]\d+|A1[3-8]\s*(?:Pro|Bionic)?))\b", RegexOptions.IgnoreCase);
         return fallbackMatch.Success ? fallbackMatch.Groups[1].Value.Trim() : null;
     }
 
@@ -113,13 +150,12 @@ public static class ProductSpecParser
         var c = cpu.ToLowerInvariant();
         if (c.Contains("m3 max") || c.Contains("i9") || c.Contains("ryzen 9") || c.Contains("ultra 9")) return 96;
         if (c.Contains("m3 pro") || c.Contains("m2 pro") || c.Contains("ultra 7") || Regex.IsMatch(c, @"i7-1[34]\d{3}hx") || Regex.IsMatch(c, @"ryzen\s*7\s*7\d{3}hx")) return 90;
-        if (Regex.IsMatch(c, @"i7-1[234]\d{3}h\b") || Regex.IsMatch(c, @"ryzen\s*7\s*\d{4}hs") || c.Contains("apple m3") || c.Contains("m3")) return 84;
-        if (c.Contains("apple m2") || c.Contains("m2") || c.Contains("ultra 5") || Regex.IsMatch(c, @"i5-1[234]\d{3}h") || Regex.IsMatch(c, @"ryzen\s*5\s*\d{4}hs")) return 76;
-        if (c.Contains("core i7") || c.Contains("ryzen 7") || Regex.IsMatch(c, @"i5-1[34]\d{2}p")) return 72;
-        if (c.Contains("core i5") || c.Contains("ryzen 5") || c.Contains("apple m1")) return 64;
-        if (c.Contains("core i3") || c.Contains("ryzen 3")) return 48;
+        if (Regex.IsMatch(c, @"i7-1[234]\d{3}h\b") || Regex.IsMatch(c, @"ryzen\s*7\s*\d{4}hs") || c.Contains("apple m3") || Regex.IsMatch(c, @"\bm3\b")) return 84;
+        if (c.Contains("apple m2") || Regex.IsMatch(c, @"\bm2\b") || c.Contains("ultra 5") || Regex.IsMatch(c, @"i5-1[234]\d{3}h") || Regex.IsMatch(c, @"ryzen\s*5\s*\d{4}hs")) return 76;
+        if (c.Contains("core i7") || c.Contains("ryzen 7") || c.Contains("core 7") || Regex.IsMatch(c, @"i5-1[34]\d{2}p")) return 72;
+        if (c.Contains("core i5") || c.Contains("core 5") || c.Contains("ryzen 5") || c.Contains("apple m1")) return 64;
+        if (c.Contains("core i3") || c.Contains("core 3") || c.Contains("ryzen 3")) return 48;
 
-        // Mobile SoCs
         if (c.Contains("a18") || c.Contains("a17 pro") || c.Contains("snapdragon 8 gen 3")) return 92;
         if (c.Contains("a16") || c.Contains("exynos 2400") || c.Contains("snapdragon 8 gen 2") || c.Contains("dimensity 9200")) return 82;
         if (c.Contains("a15") || c.Contains("dimensity 8200") || c.Contains("snapdragon 7")) return 70;
@@ -131,7 +167,7 @@ public static class ProductSpecParser
     private static (string? Model, bool? IsDedicated, double? Score) ExtractAndScoreGpu(List<string> segments, string combined, string? cpuModel)
     {
         var gpuSeg = segments.FirstOrDefault(s =>
-            Regex.IsMatch(s, @"\b(RTX|GTX|GeForce|Radeon|VGA|GPU|Card|Iris\s*Xe|Intel\s*Arc|Adreno|Mali)\b", RegexOptions.IgnoreCase));
+            Regex.IsMatch(s, @"\b(RTX|GTX|GeForce|Radeon|VGA|GPU|Card|Iris\s*Xe|Intel\s*(?:Arc|UHD|Graphics)|Adreno|Mali)\b", RegexOptions.IgnoreCase));
 
         if (!string.IsNullOrWhiteSpace(gpuSeg))
         {
@@ -143,7 +179,7 @@ public static class ProductSpecParser
             if (gl.Contains("rtx 3050") || gl.Contains("rtx 2050")) return (gpuSeg, true, 66);
             if (gl.Contains("gtx 1650") || gl.Contains("radeon rx")) return (gpuSeg, true, 58);
             if (gl.Contains("arc")) return (gpuSeg, false, 52);
-            if (gl.Contains("iris") || gl.Contains("radeon graphics") || gl.Contains("uhd")) return (gpuSeg, false, 40);
+            if (gl.Contains("iris") || gl.Contains("radeon graphics") || gl.Contains("uhd") || gl.Contains("intel graphics")) return (gpuSeg, false, 40);
             return (gpuSeg, gl.Contains("rtx") || gl.Contains("gtx"), 60);
         }
 
@@ -158,7 +194,6 @@ public static class ProductSpecParser
             return (g, true, 62);
         }
 
-        // Apple M-series có GPU tích hợp hiệu năng ổn định (không phải card rời NVIDIA)
         if (!string.IsNullOrWhiteSpace(cpuModel) && Regex.IsMatch(cpuModel, @"Apple\s*M[1-4]", RegexOptions.IgnoreCase))
         {
             return ($"GPU tích hợp {cpuModel}", false, 56);
@@ -167,11 +202,9 @@ public static class ProductSpecParser
         return (null, null, null);
     }
 
-    private static (int? SelectedRam, int? MaxRam) ExtractRam(string variantLabel, string specs, IEnumerable<string?>? allVariantLabels)
+    private static (int? SelectedRam, int? MaxRam) ExtractRam(string variantLabel, string specsAndName, IEnumerable<string?>? allVariantLabels)
     {
         var allValues = new List<int>();
-
-        // Kiểm tra định dạng "8GB/256GB", "16GB/512GB", "i7/RTX4060/16GB" trên variant trước
         int? variantRam = ParseRamFromText(variantLabel);
         if (variantRam.HasValue) allValues.Add(variantRam.Value);
 
@@ -184,13 +217,11 @@ public static class ProductSpecParser
             }
         }
 
-        // Từ specs: "RAM 8GB/16GB", "RAM 16GB"
-        var specMatch = Regex.Match(specs, @"RAM\s*[:=-]?\s*([\d/\sGB]+)", RegexOptions.IgnoreCase);
+        var specMatch = Regex.Match(specsAndName, @"RAM\s*[:=-]?\s*([\d/\sGB]+)", RegexOptions.IgnoreCase);
         int? specRam = null;
         if (specMatch.Success)
         {
-            var nums = Regex.Matches(specMatch.Groups[1].Value, @"(\d+)\s*GB", RegexOptions.IgnoreCase);
-            foreach (Match n in nums)
+            foreach (Match n in Regex.Matches(specMatch.Groups[1].Value, @"(\d+)\s*GB", RegexOptions.IgnoreCase))
             {
                 if (int.TryParse(n.Groups[1].Value, out var gb) && gb is >= 2 and <= 128)
                 {
@@ -200,6 +231,9 @@ public static class ProductSpecParser
             }
         }
 
+        specRam ??= ParseRamFromText(specsAndName);
+        if (specRam.HasValue) allValues.Add(specRam.Value);
+
         var selected = variantRam ?? specRam;
         var max = allValues.Count > 0 ? allValues.Max() : selected;
         return (selected, max);
@@ -208,12 +242,10 @@ public static class ProductSpecParser
     private static int? ParseRamFromText(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-        // Format phổ biến: "16GB/512GB" -> số đầu trước dấu / nếu <= 64 là RAM
         var slashMatch = Regex.Match(text, @"\b(\d+)\s*GB\s*/\s*\d+\s*(?:GB|TB)\b", RegexOptions.IgnoreCase);
         if (slashMatch.Success && int.TryParse(slashMatch.Groups[1].Value, out var r1) && r1 is >= 2 and <= 64)
             return r1;
 
-        // Hoặc các token GB nhỏ <= 64 như "i7/RTX4060/16GB"
         foreach (Match m in Regex.Matches(text, @"\b(\d+)\s*GB\b", RegexOptions.IgnoreCase))
         {
             if (int.TryParse(m.Groups[1].Value, out var r2) && r2 is >= 2 and <= 64)
@@ -222,7 +254,7 @@ public static class ProductSpecParser
         return null;
     }
 
-    private static (int? SelectedSsd, int? MaxSsd) ExtractStorage(string variantLabel, string specs, IEnumerable<string?>? allVariantLabels)
+    private static (int? SelectedSsd, int? MaxSsd) ExtractStorage(string variantLabel, string specsAndName, IEnumerable<string?>? allVariantLabels)
     {
         var allValues = new List<int>();
         int? variantStorage = ParseStorageFromText(variantLabel);
@@ -237,7 +269,7 @@ public static class ProductSpecParser
             }
         }
 
-        var specMatch = Regex.Match(specs, @"(?:SSD|HDD|Lưu trữ|Ổ cứng)\s*[:=-]?\s*([\d/\sGBTB]+)", RegexOptions.IgnoreCase);
+        var specMatch = Regex.Match(specsAndName, @"(?:SSD|HDD|Lưu trữ|Ổ cứng)\s*[:=-]?\s*([\d/\sGBTB]+)", RegexOptions.IgnoreCase);
         int? specStorage = null;
         if (specMatch.Success)
         {
@@ -254,6 +286,9 @@ public static class ProductSpecParser
                 }
             }
         }
+
+        specStorage ??= ParseStorageFromText(specsAndName);
+        if (specStorage.HasValue) allValues.Add(specStorage.Value);
 
         var selected = variantStorage ?? specStorage;
         var max = allValues.Count > 0 ? allValues.Max() : selected;
@@ -277,10 +312,11 @@ public static class ProductSpecParser
     private static (string? Info, double? Inches, int? Hz) ExtractScreen(List<string> segments, string combined)
     {
         var scrSeg = segments.FirstOrDefault(s =>
-            Regex.IsMatch(s, @"\b(Màn|Màn hình|Display|OLED|AMOLED|Retina|IPS|WQXGA|WQHD|FHD|inch|\d{2,3}\s*Hz)\b", RegexOptions.IgnoreCase));
+            Regex.IsMatch(s, @"\b(Màn|Màn hình|Display|OLED|AMOLED|Retina|IPS|WQXGA|WQHD|FHD|inch|\d{2,3}\s*Hz)\b", RegexOptions.IgnoreCase) ||
+            Regex.IsMatch(s, @"\d{1,2}(?:\.\d)?"""));
 
         double? inches = null;
-        var inchMatch = Regex.Match(combined, @"(\d{1,2}(?:\.\d)?)\s*inch", RegexOptions.IgnoreCase);
+        var inchMatch = Regex.Match(combined, @"(\d{1,2}(?:\.\d)?)\s*(?:inch|"")", RegexOptions.IgnoreCase);
         if (inchMatch.Success && double.TryParse(inchMatch.Groups[1].Value, NumberStyles.Any, CultureInfo.InvariantCulture, out var inc))
             inches = inc;
 
@@ -337,14 +373,21 @@ public static class ProductSpecParser
     private static void ExtractUpgradeability(string combinedLower, string? productName, ParsedProductSpecs specs)
     {
         var nameLower = (productName ?? "").ToLowerInvariant();
-        if (nameLower.Contains("macbook") || combinedLower.Contains("apple m1") || combinedLower.Contains("apple m2") || combinedLower.Contains("apple m3"))
+        if (nameLower.Contains("macbook") || combinedLower.Contains("apple m1") || combinedLower.Contains("apple m2") || combinedLower.Contains("apple m3") || combinedLower.Contains("apple m4"))
         {
             specs.IsUpgradeableVerified = false;
             specs.UpgradeabilityText = "RAM/SSD hàn liền (Unified Memory), không hỗ trợ nâng cấp sau khi mua";
             return;
         }
 
-        if (combinedLower.Contains("nâng cấp") || combinedLower.Contains("khe ram") || combinedLower.Contains("2 khe"))
+        if (combinedLower.Contains("hàn chết") || combinedLower.Contains("onboard") || combinedLower.Contains("không nâng cấp"))
+        {
+            specs.IsUpgradeableVerified = false;
+            specs.UpgradeabilityText = "RAM hàn liền theo thông số công bố";
+            return;
+        }
+
+        if (combinedLower.Contains("nâng cấp") || combinedLower.Contains("khe ram") || combinedLower.Contains("2 khe") || combinedLower.Contains("so-dimm"))
         {
             specs.IsUpgradeableVerified = true;
             specs.UpgradeabilityText = "Có hỗ trợ khe nâng cấp theo thông số công bố";

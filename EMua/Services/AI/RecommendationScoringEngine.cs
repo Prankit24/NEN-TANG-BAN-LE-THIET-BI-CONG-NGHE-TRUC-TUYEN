@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using EMua.Data;
@@ -12,10 +13,11 @@ using Microsoft.EntityFrameworkCore;
 namespace EMua.Services.AI;
 
 /// <summary>
-/// Thuật toán chấm điểm & xếp hạng sản phẩm đa tiêu chí (Deterministic Recommendation Scoring Engine).
-/// - Hoạt động hoàn toàn độc lập với AI API (Gemini/Groq).
-/// - Lọc trước trực tiếp trên PostgreSQL/Supabase (không tải toàn bộ kho vào RAM).
-/// - Không tạo điểm ngẫu nhiên, không tự tạo thông số, không coi thông số thiếu là đã xác thực.
+/// Thuật toán chấm điểm & kiểm tra ràng buộc đa tiêu chí (Hard Constraint + Scoring Engine).
+/// - Phân tách rạch ròi MandatoryConstraints vs SoftPreferences.
+/// - Không tự ý tăng ngân sách gốc bắt buộc.
+/// - Nếu thiếu thông số để xác minh điều kiện bắt buộc -> đánh dấu Unknown (không tự PASS).
+/// - Tách biệt ExactMatches (đáp ứng 100% điều kiện bắt buộc) và AlternativeMatches (phương án thay thế).
 /// </summary>
 public class RecommendationScoringEngine
 {
@@ -58,14 +60,13 @@ public class RecommendationScoringEngine
         bool allowNearBudgetFallback = true,
         CancellationToken cancellationToken = default)
     {
-        var culture = CultureInfo.GetCultureInfo("vi-VN");
         var response = new SmartAdvisorResponse
         {
             Profile = profile,
             RecommendedConfig = ResponseGenerator.BuildRecommendedConfig(profile)
         };
 
-        // 1. Truy vấn lọc trước tại SQL (chỉ lấy sản phẩm hiển thị & có biến thể còn hàng hợp lệ)
+        // 1. Truy vấn lọc trước tại SQL (chỉ sản phẩm hiển thị & biến thể còn hàng hợp lệ)
         var baseQuery = _db.SanPhams
             .AsNoTracking()
             .Where(p => p.TrangThaiSanPham == null || p.TrangThaiSanPham != "Ẩn")
@@ -78,7 +79,7 @@ public class RecommendationScoringEngine
 
         baseQuery = ApplyCategorySqlFilter(baseQuery, profile.ProductCategory);
 
-        // Lấy mức giá thấp nhất còn hàng trong danh mục để thông báo chính xác nếu kho không có máy khớp ngân sách
+        // Giá thấp nhất còn hàng trong danh mục
         response.LowestCategoryPrice = await baseQuery
             .Select(p => p.BienTheSanPhams
                 .Where(v => v.SoLuong > 0 && v.Gia > 0 && v.TrangThai != "Ẩn" && v.TrangThai != "Ngừng bán" && v.TrangThai != "Hết hàng")
@@ -87,59 +88,77 @@ public class RecommendationScoringEngine
             .OrderBy(min => min)
             .FirstOrDefaultAsync(cancellationToken);
 
-        // Lọc ngân sách bắt buộc trực tiếp bằng SQL nếu có MinBudget / MaxBudget
-        var strictQuery = baseQuery;
-        if (profile.MaxBudget.HasValue)
+        // Nếu Brand là bắt buộc, lọc thương hiệu ngay tại SQL cho tập ứng viên chính;
+        // nếu không có máy nào hoặc cần tìm Alternative, vẫn có baseQuery dự phòng.
+        var effectiveMaxForPool = allowNearBudgetFallback
+            ? (profile.FlexibleMaxBudget ?? profile.OriginalMaxBudget ?? profile.MaxBudget)
+            : (profile.OriginalMaxBudget ?? profile.MaxBudget);
+
+        var poolQuery = baseQuery;
+        if (effectiveMaxForPool.HasValue)
         {
-            var maxB = profile.MaxBudget.Value;
-            strictQuery = strictQuery.Where(p => p.BienTheSanPhams.Any(v =>
+            var poolMax = effectiveMaxForPool.Value;
+            poolQuery = poolQuery.Where(p => p.BienTheSanPhams.Any(v =>
                 v.SoLuong > 0 && v.Gia > 0 && v.TrangThai != "Ẩn" && v.TrangThai != "Ngừng bán" && v.TrangThai != "Hết hàng" &&
-                v.Gia <= maxB));
-        }
-        if (profile.MinBudget.HasValue)
-        {
-            var minB = profile.MinBudget.Value;
-            strictQuery = strictQuery.Where(p => p.BienTheSanPhams.Any(v =>
-                v.SoLuong > 0 && v.Gia > 0 && v.TrangThai != "Ẩn" && v.TrangThai != "Ngừng bán" && v.TrangThai != "Hết hàng" &&
-                v.Gia >= minB));
+                v.Gia <= poolMax));
         }
 
-        var candidates = await ProjectCandidatesAsync(strictQuery, 50, cancellationToken);
+        // Nếu Brand bắt buộc, ưu tiên tải các hãng được yêu cầu trước để không bị Top 60 cắt mất hãng yêu cầu
+        List<CandidateProductRow> candidates;
+        if (profile.BrandConstraintMode == "Mandatory" && profile.PreferredBrands.Count > 0)
+        {
+            var brandFilteredQuery = ApplyBrandSqlFilter(poolQuery, profile.PreferredBrands);
+            candidates = await ProjectCandidatesAsync(brandFilteredQuery, 50, cancellationToken);
+
+            if (candidates.Count < 3 && allowNearBudgetFallback)
+            {
+                var extra = await ProjectCandidatesAsync(poolQuery, 30, cancellationToken);
+                var existingIds = candidates.Select(c => c.MaSanPham).ToHashSet();
+                candidates.AddRange(extra.Where(e => !existingIds.Contains(e.MaSanPham)));
+            }
+        }
+        else
+        {
+            candidates = await ProjectCandidatesAsync(poolQuery, 60, cancellationToken);
+        }
+
+        // Nếu ngân sách quá thấp đến mức poolQuery (<= FlexibleMax) trống hoàn toàn, lấy top rẻ nhất để làm Alternative minh bạch
+        if (candidates.Count == 0 && allowNearBudgetFallback)
+        {
+            candidates = await ProjectCandidatesAsync(baseQuery.OrderBy(p => p.BienTheSanPhams.Where(v => v.SoLuong > 0).Min(v => (decimal?)v.Gia)), 15, cancellationToken);
+        }
+
         response.CandidateEvaluatedCount = candidates.Count;
 
-        // Lọc ràng buộc tối thiểu bắt buộc (chỉ lọc cứng khi user yêu cầu tường minh)
-        var hardMinRam = ExtractExplicitMinRamRequirement(profile);
-        var hardNeedsGpu = HasExplicitDedicatedGpuRequirement(profile);
-
-        var scored = new List<ScoredProductResult>();
-        var softExcluded = new List<ScoredProductResult>();
+        var originalMax = profile.OriginalMaxBudget ?? profile.MaxBudget;
+        var exactList = new List<ScoredProductResult>();
+        var altEntries = new List<(ScoredProductResult Item, int ViolatedCount, int UnknownCount)>();
 
         foreach (var cand in candidates)
         {
-            var item = ScoreCandidate(cand, profile, enforceBudget: true);
-            if (item == null) continue;
+            // Nếu có ngân sách gốc, thử đánh giá biến thể tốt nhất TRONG ngân sách gốc trước;
+            // nếu không có biến thể nào trong ngân sách gốc mới xét biến thể gần nhất làm Alternative.
+            var inBudgetVariants = cand.Variants.Where(v => v.SoLuong > 0 && v.Gia > 0).ToList();
+            bool hasVariantInOriginalMax = !originalMax.HasValue || inBudgetVariants.Any(v => v.Gia <= originalMax.Value);
 
-            bool violatesHardSpec = false;
-            if (hardMinRam.HasValue && item.Specs.RamGb.HasValue && item.Specs.RamGb.Value < hardMinRam.Value)
-            {
-                violatesHardSpec = true;
-                item.Warnings.Add($"Không đạt yêu cầu bắt buộc RAM >= {hardMinRam.Value}GB (hiện có {item.Specs.RamGb.Value}GB).");
-            }
-            if (hardNeedsGpu && item.Specs.HasDedicatedGpu == false)
-            {
-                violatesHardSpec = true;
-                item.Warnings.Add("Không đạt yêu cầu bắt buộc có GPU rời chuyên dụng.");
-            }
+            var scored = ScoreCandidate(cand, profile, preferWithinOriginalBudget: hasVariantInOriginalMax);
+            if (scored == null) continue;
 
-            item.MeetsAllHardConstraints = !violatesHardSpec;
-            if (violatesHardSpec)
-                softExcluded.Add(item);
-            else
-                scored.Add(item);
+            var (allSatisfied, violatedCount, unknownCount) = EvaluateHardConstraints(cand, scored, profile);
+            scored.MeetsAllHardConstraints = allSatisfied;
+
+            if (allSatisfied)
+            {
+                exactList.Add(scored);
+            }
+            else if (allowNearBudgetFallback)
+            {
+                altEntries.Add((scored, violatedCount, unknownCount));
+            }
         }
 
-        // Xếp hạng tất định: Tổng điểm giảm dần, bằng điểm ưu tiên đánh giá cao hơn, rồi giá hợp lý hơn, rồi ID
-        var ranked = scored
+        // Sắp xếp ExactMatches: Tổng điểm giảm dần -> Rating -> Giá -> ID
+        var exactTop = exactList
             .OrderByDescending(s => s.Score.TotalScore)
             .ThenByDescending(s => s.AverageRating)
             .ThenBy(s => s.RecommendedVariant.Price)
@@ -147,44 +166,28 @@ public class RecommendationScoringEngine
             .Take(3)
             .ToList();
 
-        for (int i = 0; i < ranked.Count; i++)
-            ranked[i].Rank = i + 1;
+        for (int i = 0; i < exactTop.Count; i++)
+            exactTop[i].Rank = i + 1;
 
-        response.TopProducts = ranked;
+        response.ExactMatches = exactTop;
+        response.MatchStatus = exactTop.Count > 0 ? "ExactMatch" : "NoExactMatch";
 
-        // Nếu kết quả chính thức = 0 và có ngân sách/ràng buộc cứng, tùy chọn tìm phương án tham khảo gần nhất (KHÔNG trộn vào TopProducts)
-        if (ranked.Count == 0 && allowNearBudgetFallback)
+        // Phương án thay thế: tách riêng hoàn toàn khỏi ExactMatches
+        // Nếu ExactMatches < 3 (hoặc = 0), gợi ý tối đa 3 phương án thay thế ít vi phạm nhất & điểm cao nhất
+        if (allowNearBudgetFallback && exactTop.Count < 3 && altEntries.Count > 0)
         {
-            if (softExcluded.Count > 0)
-            {
-                response.NearBudgetAlternatives = softExcluded
-                    .OrderByDescending(s => s.Score.TotalScore)
-                    .Take(3)
-                    .ToList();
-            }
-            else if (profile.MaxBudget.HasValue || profile.MinBudget.HasValue)
-            {
-                var nearCandidates = await ProjectCandidatesAsync(baseQuery, 20, cancellationToken);
-                var nearScored = new List<ScoredProductResult>();
-                foreach (var nc in nearCandidates)
-                {
-                    var s = ScoreCandidate(nc, profile, enforceBudget: false);
-                    if (s == null) continue;
-                    s.MeetsAllHardConstraints = false;
-                    if (profile.MaxBudget.HasValue && s.RecommendedVariant.Price > profile.MaxBudget.Value)
-                    {
-                        var diff = s.RecommendedVariant.Price - profile.MaxBudget.Value;
-                        s.Warnings.Insert(0, $"Vượt ngân sách {diff.ToString("N0", culture)}đ so với mức tối đa {profile.MaxBudget.Value.ToString("N0", culture)}đ.");
-                    }
-                    nearScored.Add(s);
-                }
+            var exactIds = exactTop.Select(e => e.ProductId).ToHashSet();
+            var altTop = altEntries
+                .Where(a => !exactIds.Contains(a.Item.ProductId))
+                .OrderBy(a => a.ViolatedCount)
+                .ThenBy(a => a.UnknownCount)
+                .ThenBy(a => a.Item.BudgetExcessAmount ?? 0m)
+                .ThenByDescending(a => a.Item.Score.TotalScore)
+                .Take(3)
+                .Select(a => a.Item)
+                .ToList();
 
-                response.NearBudgetAlternatives = nearScored
-                    .OrderBy(s => profile.MaxBudget.HasValue ? Math.Abs(s.RecommendedVariant.Price - profile.MaxBudget.Value) : 0m)
-                    .ThenByDescending(s => s.Score.TotalScore)
-                    .Take(3)
-                    .ToList();
-            }
+            response.AlternativeMatches = altTop;
         }
 
         response.ExecutiveSummary = ResponseGenerator.BuildDeterministicExecutiveSummary(response);
@@ -212,11 +215,261 @@ public class RecommendationScoringEngine
 
         foreach (var row in rows)
         {
-            var scored = ScoreCandidate(row, profile, enforceBudget: false, allowOutOfStockFallback: true);
-            if (scored != null) list.Add(scored);
+            var scored = ScoreCandidate(row, profile, preferWithinOriginalBudget: true, allowOutOfStockFallback: true);
+            if (scored != null)
+            {
+                var (allSatisfied, _, _) = EvaluateHardConstraints(row, scored, profile);
+                scored.MeetsAllHardConstraints = allSatisfied;
+                list.Add(scored);
+            }
         }
 
         return list.OrderBy(x => ids.IndexOf(x.ProductId)).ToList();
+    }
+
+    private static (bool AllSatisfied, int ViolatedCount, int UnknownCount) EvaluateHardConstraints(
+        CandidateProductRow cand,
+        ScoredProductResult scored,
+        ShoppingProfile profile)
+    {
+        var culture = CultureInfo.GetCultureInfo("vi-VN");
+        int violated = 0;
+        int unknown = 0;
+
+        scored.MetRequirements.Clear();
+        scored.UnmetRequirements.Clear();
+        scored.UnverifiedSpecs.Clear();
+        scored.BudgetExcessAmount = null;
+
+        // 1. Visibility & Stock
+        scored.MetRequirements.Add("Trạng thái đang hiển thị và còn hàng thực tế trong kho");
+
+        // 2. Category
+        if (profile.ProductCategory != "All")
+            scored.MetRequirements.Add($"Đúng danh mục {ResponseGenerator.FormatCategoryLabel(profile.ProductCategory)}");
+
+        // 3. Budget (Ngân sách gốc bắt buộc)
+        var originalMax = profile.OriginalMaxBudget ?? profile.MaxBudget;
+        var price = scored.RecommendedVariant.Price;
+        if (originalMax.HasValue)
+        {
+            if (price <= originalMax.Value)
+            {
+                scored.MetRequirements.Add($"Giá {price.ToString("N0", culture)}đ nằm trong ngân sách tối đa {originalMax.Value.ToString("N0", culture)}đ");
+            }
+            else
+            {
+                violated++;
+                var excess = price - originalMax.Value;
+                scored.BudgetExcessAmount = excess;
+                scored.UnmetRequirements.Add($"Vượt ngân sách gốc +{excess.ToString("N0", culture)}đ (giá {price.ToString("N0", culture)}đ > {originalMax.Value.ToString("N0", culture)}đ)");
+            }
+        }
+
+        // Chỉ coi MinBudget là hard constraint nếu khách nói rõ "trên X" / "từ X đến Y" (không phải flex range của "tầm X")
+        bool isHardMin = profile.MinBudget.HasValue && (!profile.TargetBudget.HasValue || profile.MinBudget.Value >= profile.TargetBudget.Value * 0.85m);
+        if (isHardMin && price < profile.MinBudget!.Value)
+        {
+            violated++;
+            scored.UnmetRequirements.Add($"Thấp hơn ngưỡng tối thiểu {profile.MinBudget.Value.ToString("N0", culture)}đ");
+        }
+
+        // 4. Brand (Bắt buộc vs Ưu tiên)
+        if (profile.PreferredBrands.Count > 0)
+        {
+            bool brandMatched = profile.PreferredBrands.Any(b =>
+                cand.BrandName.Contains(b, StringComparison.OrdinalIgnoreCase) ||
+                cand.TenSanPham.Contains(b, StringComparison.OrdinalIgnoreCase));
+
+            if (brandMatched)
+            {
+                scored.MetRequirements.Add($"Đúng thương hiệu yêu cầu ({cand.BrandName})");
+            }
+            else if (profile.BrandConstraintMode == "Mandatory")
+            {
+                violated++;
+                scored.UnmetRequirements.Add($"Không thuộc thương hiệu bắt buộc ({string.Join(" hoặc ", profile.PreferredBrands)}, sản phẩm là {cand.BrandName})");
+            }
+            else
+            {
+                scored.Considerations.Add($"Khác thương hiệu ưu tiên ({string.Join(" / ", profile.PreferredBrands)}); đề xuất {cand.BrandName} do phù hợp cấu hình/giá.");
+            }
+        }
+
+        // 5. CPU (nếu có yêu cầu cụ thể)
+        if (!string.IsNullOrWhiteSpace(profile.RequiredCpuKeyword))
+        {
+            if (string.IsNullOrWhiteSpace(scored.Specs.CpuModel))
+            {
+                unknown++;
+                scored.UnverifiedSpecs.Add($"CPU (chưa xác minh được để đối chiếu yêu cầu {profile.RequiredCpuKeyword})");
+            }
+            else if (CpuMatchesRequirement(scored.Specs.CpuModel, profile.RequiredCpuKeyword))
+            {
+                scored.MetRequirements.Add($"CPU {scored.Specs.CpuModel} đáp ứng yêu cầu {profile.RequiredCpuKeyword}");
+            }
+            else
+            {
+                violated++;
+                scored.UnmetRequirements.Add($"CPU {scored.Specs.CpuModel} không khớp yêu cầu {profile.RequiredCpuKeyword}");
+            }
+        }
+
+        // 6. GPU (nếu bắt buộc GPU rời / RTX)
+        if (profile.RequiresDedicatedGpu)
+        {
+            if (scored.Specs.HasDedicatedGpu == null)
+            {
+                unknown++;
+                scored.UnverifiedSpecs.Add("Card đồ họa (GPU) chưa được xác minh trong thông số kho");
+            }
+            else if (scored.Specs.HasDedicatedGpu == false)
+            {
+                violated++;
+                scored.UnmetRequirements.Add($"Không có GPU rời chuyên dụng (hiện chỉ ghi nhận: {scored.Specs.GpuModel ?? "đồ họa tích hợp"})");
+            }
+            else if (!string.IsNullOrWhiteSpace(profile.RequiredGpuKeyword))
+            {
+                if (GpuMatchesRequirement(scored.Specs.GpuModel, profile.RequiredGpuKeyword))
+                    scored.MetRequirements.Add($"GPU {scored.Specs.GpuModel} đáp ứng yêu cầu {profile.RequiredGpuKeyword}");
+                else
+                {
+                    violated++;
+                    scored.UnmetRequirements.Add($"GPU {scored.Specs.GpuModel} chưa đạt mức {profile.RequiredGpuKeyword} yêu cầu");
+                }
+            }
+            else
+            {
+                scored.MetRequirements.Add($"Có GPU rời {scored.Specs.GpuModel}");
+            }
+        }
+
+        // 7. RAM (nếu bắt buộc >= MinRamGb)
+        if (profile.MinRamGb.HasValue)
+        {
+            if (!scored.Specs.RamGb.HasValue)
+            {
+                unknown++;
+                scored.UnverifiedSpecs.Add($"Dung lượng RAM (chưa xác minh được yêu cầu >= {profile.MinRamGb}GB)");
+            }
+            else if (scored.Specs.RamGb.Value >= profile.MinRamGb.Value)
+            {
+                scored.MetRequirements.Add($"RAM {scored.Specs.RamGb}GB đáp ứng mức tối thiểu {profile.MinRamGb}GB");
+            }
+            else
+            {
+                violated++;
+                scored.UnmetRequirements.Add($"RAM {scored.Specs.RamGb}GB thấp hơn yêu cầu tối thiểu {profile.MinRamGb}GB");
+            }
+        }
+
+        // 8. SSD (nếu bắt buộc >= MinSsdGb)
+        if (profile.MinSsdGb.HasValue)
+        {
+            if (!scored.Specs.SsdGb.HasValue)
+            {
+                unknown++;
+                scored.UnverifiedSpecs.Add($"Dung lượng SSD (chưa xác minh được yêu cầu >= {profile.MinSsdGb}GB)");
+            }
+            else if (scored.Specs.SsdGb.Value >= profile.MinSsdGb.Value)
+            {
+                scored.MetRequirements.Add($"SSD {scored.Specs.SsdGb}GB đáp ứng mức tối thiểu");
+            }
+            else
+            {
+                violated++;
+                scored.UnmetRequirements.Add($"SSD {scored.Specs.SsdGb}GB thấp hơn yêu cầu");
+            }
+        }
+
+        // 9. Trọng lượng (nếu bắt buộc <= MaxWeightKg / siêu nhẹ)
+        if (profile.MaxWeightKg.HasValue)
+        {
+            if (!scored.Specs.WeightKg.HasValue)
+            {
+                unknown++;
+                scored.UnverifiedSpecs.Add($"Trọng lượng (chưa có dữ liệu kg để xác minh yêu cầu <= {profile.MaxWeightKg:0.##}kg)");
+            }
+            else if (scored.Specs.WeightKg.Value <= profile.MaxWeightKg.Value)
+            {
+                scored.MetRequirements.Add($"Trọng lượng {scored.Specs.WeightKg:0.##}kg đạt yêu cầu <= {profile.MaxWeightKg:0.##}kg");
+            }
+            else
+            {
+                violated++;
+                scored.UnmetRequirements.Add($"Trọng lượng {scored.Specs.WeightKg:0.##}kg nặng hơn mức yêu cầu <= {profile.MaxWeightKg:0.##}kg");
+            }
+        }
+
+        // 10. Khả năng nâng cấp (nếu bắt buộc)
+        if (profile.UpgradeabilityNeed == "Required")
+        {
+            if (scored.Specs.IsUpgradeableVerified == null)
+            {
+                unknown++;
+                scored.UnverifiedSpecs.Add("Khả năng nâng cấp RAM/SSD (chưa có thông tin xác thực trong kho)");
+            }
+            else if (scored.Specs.IsUpgradeableVerified == true)
+            {
+                scored.MetRequirements.Add("Xác minh có hỗ trợ nâng cấp RAM/SSD");
+            }
+            else
+            {
+                violated++;
+                scored.UnmetRequirements.Add(scored.Specs.UpgradeabilityText ?? "Không hỗ trợ nâng cấp RAM/SSD");
+            }
+        }
+
+        // Bổ sung danh sách thông số chưa xác minh chung của sản phẩm để minh bạch tuyệt đối
+        foreach (var ms in scored.Specs.MissingSpecs)
+        {
+            if (!scored.UnverifiedSpecs.Any(u => u.StartsWith(ms, StringComparison.OrdinalIgnoreCase)))
+                scored.UnverifiedSpecs.Add($"{ms} chưa cập nhật trong dữ liệu kho");
+        }
+
+        // Đồng bộ Warnings cho UI hiện tại
+        foreach (var unmet in scored.UnmetRequirements)
+        {
+            if (!scored.Warnings.Contains(unmet)) scored.Warnings.Add(unmet);
+        }
+
+        return (violated == 0 && unknown == 0, violated, unknown);
+    }
+
+    private static bool CpuMatchesRequirement(string actualCpu, string requiredCpu)
+    {
+        var a = actualCpu.ToLowerInvariant().Replace(" ", "");
+        var r = requiredCpu.ToLowerInvariant().Replace(" ", "");
+        if (a.Contains(r)) return true;
+        // Core Ultra 7 đáp ứng hoặc tương đương Core i7
+        if (r == "corei7" && (a.Contains("ultra7") || a.Contains("i7"))) return true;
+        if (r == "corei5" && (a.Contains("ultra5") || a.Contains("i5") || a.Contains("core5") || a.Contains("i7") || a.Contains("ultra7"))) return true;
+        return false;
+    }
+
+    private static bool GpuMatchesRequirement(string? actualGpu, string requiredGpu)
+    {
+        if (string.IsNullOrWhiteSpace(actualGpu)) return false;
+        var mReq = Regex.Match(requiredGpu, @"(\d{4})");
+        var mAct = Regex.Match(actualGpu, @"(\d{4})");
+        if (mReq.Success && mAct.Success &&
+            int.TryParse(mReq.Groups[1].Value, out var reqNum) &&
+            int.TryParse(mAct.Groups[1].Value, out var actNum))
+        {
+            return actNum >= reqNum; // RTX 4060 / 4070 đạt RTX 4060; RTX 4050 / 3050 không đạt
+        }
+        return actualGpu.Contains(requiredGpu, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static IQueryable<Models.Database.SanPham> ApplyBrandSqlFilter(
+        IQueryable<Models.Database.SanPham> query,
+        List<string> brands)
+    {
+        var lowers = brands.Select(b => b.ToLowerInvariant()).Distinct().ToList();
+        return query.Where(p =>
+            (p.MaThuongHieuNavigation != null && p.MaThuongHieuNavigation.TenThuongHieu != null &&
+             lowers.Any(b => p.MaThuongHieuNavigation.TenThuongHieu.ToLower().Contains(b))) ||
+            (p.TenSanPham != null && lowers.Any(b => p.TenSanPham.ToLower().Contains(b))));
     }
 
     private static IQueryable<Models.Database.SanPham> ApplyCategorySqlFilter(
@@ -253,10 +506,10 @@ public class RecommendationScoringEngine
                 p.MaDanhMucNavigation.TenDanhMuc.ToLower().Contains("phụ kiện")),
 
             "Gaming" => query.Where(p =>
-                (p.MaDanhMucNavigation != null && p.MaDanhMucNavigation.TenDanhMuc != null &&
-                 (p.MaDanhMucNavigation.TenDanhMuc.ToLower().Contains("gaming") ||
-                  p.MaDanhMucNavigation.TenDanhMuc.ToLower().Contains("laptop") ||
-                  p.MaDanhMucNavigation.TenDanhMuc.ToLower().Contains("phụ kiện")))),
+                p.MaDanhMucNavigation != null && p.MaDanhMucNavigation.TenDanhMuc != null &&
+                (p.MaDanhMucNavigation.TenDanhMuc.ToLower().Contains("gaming") ||
+                 p.MaDanhMucNavigation.TenDanhMuc.ToLower().Contains("laptop") ||
+                 p.MaDanhMucNavigation.TenDanhMuc.ToLower().Contains("phụ kiện"))),
 
             "ManHinh" => query.Where(p =>
                 (p.MaDanhMucNavigation != null && p.MaDanhMucNavigation.TenDanhMuc != null &&
@@ -319,25 +572,24 @@ public class RecommendationScoringEngine
     private ScoredProductResult? ScoreCandidate(
         CandidateProductRow cand,
         ShoppingProfile profile,
-        bool enforceBudget,
+        bool preferWithinOriginalBudget,
         bool allowOutOfStockFallback = false)
     {
-        var eligibleVariants = cand.Variants
+        var allValidVariants = cand.Variants
             .Where(v => allowOutOfStockFallback || (v.SoLuong > 0 && v.Gia > 0))
             .ToList();
 
-        if (enforceBudget)
-        {
-            if (profile.MaxBudget.HasValue)
-                eligibleVariants = eligibleVariants.Where(v => v.Gia <= profile.MaxBudget.Value).ToList();
-            if (profile.MinBudget.HasValue)
-                eligibleVariants = eligibleVariants.Where(v => v.Gia >= profile.MinBudget.Value).ToList();
-        }
-
-        if (eligibleVariants.Count == 0)
+        if (allValidVariants.Count == 0)
             return null;
 
-        // Chọn biến thể phù hợp nhất với nhu cầu (không mặc định đắt nhất hay rẻ nhất)
+        var originalMax = profile.OriginalMaxBudget ?? profile.MaxBudget;
+        var eligibleVariants = (preferWithinOriginalBudget && originalMax.HasValue)
+            ? allValidVariants.Where(v => v.Gia <= originalMax.Value).ToList()
+            : allValidVariants;
+
+        if (eligibleVariants.Count == 0)
+            eligibleVariants = allValidVariants;
+
         var chosenVariant = PickBestVariant(cand, eligibleVariants, profile);
         var variantLabel = BuildVariantLabel(chosenVariant);
         var allLabels = cand.Variants.Select(BuildVariantLabel).ToList();
@@ -353,8 +605,7 @@ public class RecommendationScoringEngine
         var weights = GetWeightsForPurpose(profile);
         var criteria = new List<ScoreCriterionDetail>();
 
-        // 1. Performance Score
-        var (perfScore, perfMissing, perfExplain) = ScorePerformance(parsedSpecs, profile, cand.CategoryName);
+        var (perfScore, perfMissing, perfExplain) = ScorePerformance(parsedSpecs, cand.CategoryName);
         criteria.Add(new ScoreCriterionDetail
         {
             Key = "performance",
@@ -366,7 +617,6 @@ public class RecommendationScoringEngine
             Explanation = perfExplain
         });
 
-        // 2. Price-to-Value Score
         var (priceScore, priceExplain) = ScorePriceValue(chosenVariant.Gia, perfScore, profile);
         criteria.Add(new ScoreCriterionDetail
         {
@@ -379,7 +629,6 @@ public class RecommendationScoringEngine
             Explanation = priceExplain
         });
 
-        // 3. Need Fit Score
         var (needScore, needMissing, needExplain) = ScoreNeedFit(cand, parsedSpecs, profile);
         criteria.Add(new ScoreCriterionDetail
         {
@@ -392,7 +641,6 @@ public class RecommendationScoringEngine
             Explanation = needExplain
         });
 
-        // 4. Upgradeability Score
         var (upgScore, upgMissing, upgExplain) = ScoreUpgradeability(parsedSpecs, profile, cand.CategoryName);
         criteria.Add(new ScoreCriterionDetail
         {
@@ -405,7 +653,6 @@ public class RecommendationScoringEngine
             Explanation = upgExplain
         });
 
-        // 5. Mobility (Pin & Trọng lượng)
         var (mobScore, mobMissing, mobExplain) = ScoreMobility(parsedSpecs, profile, cand.CategoryName);
         criteria.Add(new ScoreCriterionDetail
         {
@@ -418,7 +665,6 @@ public class RecommendationScoringEngine
             Explanation = mobExplain
         });
 
-        // 6. Customer Review Score (Bayesian smoothed)
         double avgRating = cand.RatedCount > 0 ? Math.Round((double)cand.RatingSum / cand.RatedCount, 2) : 0;
         var (revScore, revMissing, revExplain) = ScoreReviews(avgRating, cand.RatedCount);
         criteria.Add(new ScoreCriterionDetail
@@ -432,7 +678,6 @@ public class RecommendationScoringEngine
             Explanation = revExplain
         });
 
-        // 7. Personal Preferences (Brand, Display, Refresh Rate)
         var (prefScore, prefExplain) = ScorePreferences(cand, parsedSpecs, profile);
         criteria.Add(new ScoreCriterionDetail
         {
@@ -464,6 +709,8 @@ public class RecommendationScoringEngine
             DetailUrl = $"/Product/Details/{cand.MaSanPham}",
             TotalStock = cand.Variants.Where(v => v.SoLuong > 0).Sum(v => v.SoLuong),
             MinPrice = eligibleVariants.Min(v => v.Gia),
+            DataCompletenessPercent = parsedSpecs.DataCompletenessPercent,
+            DataCompletenessLabel = parsedSpecs.DataCompletenessLabel,
             RecommendedVariant = new RecommendedVariantDto
             {
                 VariantId = chosenVariant.MaBienThe,
@@ -472,7 +719,7 @@ public class RecommendationScoringEngine
                 Stock = chosenVariant.SoLuong,
                 ImageUrl = variantImg
             },
-            AvailableVariants = eligibleVariants.Select(v => new RecommendedVariantDto
+            AvailableVariants = allValidVariants.Select(v => new RecommendedVariantDto
             {
                 VariantId = v.MaBienThe,
                 Label = BuildVariantLabel(v),
@@ -491,7 +738,7 @@ public class RecommendationScoringEngine
             }
         };
 
-        BuildInsightsAndWarnings(result, profile);
+        BuildInsights(result, profile);
         return result;
     }
 
@@ -504,12 +751,13 @@ public class RecommendationScoringEngine
 
         bool needsHighSpecs = profile.PerformanceRequirement is "High" or "Extreme" ||
                               profile.PrimaryPurpose is "Gaming" or "GraphicDesign" or "AI_Data" or "Programming" or "ITStudent" ||
-                              profile.ExpectedLifespanYears >= 4;
+                              profile.ExpectedLifespanYears >= 4 ||
+                              profile.MinRamGb >= 16 ||
+                              profile.RequiresDedicatedGpu;
 
         if (!needsHighSpecs)
             return eligibleVariants.OrderBy(v => v.Gia).First();
 
-        // Chọn biến thể có RAM/GPU tốt nhất trong ngân sách mà không lãng phí quá mức nếu RAM giống nhau
         return eligibleVariants
             .OrderByDescending(v =>
             {
@@ -540,7 +788,7 @@ public class RecommendationScoringEngine
     }
 
     private static (double Score, bool Missing, string Explain) ScorePerformance(
-        ParsedProductSpecs specs, ShoppingProfile profile, string categoryName)
+        ParsedProductSpecs specs, string categoryName)
     {
         bool isAccessoryOrAudio = categoryName.Contains("Phụ kiện", StringComparison.OrdinalIgnoreCase) ||
                                   categoryName.Contains("Tai nghe", StringComparison.OrdinalIgnoreCase) ||
@@ -596,7 +844,7 @@ public class RecommendationScoringEngine
             return (35, true, "Chưa đủ dữ liệu CPU/RAM/GPU trong kho để xác thực hiệu năng.");
 
         double avg = parts.Average();
-        if (missing) avg -= 8; // Phạt nhẹ nếu thiếu thông số trọng yếu để tránh đánh giá quá cao máy thiếu thông tin
+        if (missing) avg -= 8;
         avg = Math.Clamp(avg, 20, 100);
 
         return (avg, missing, notes.Count > 0 ? string.Join(", ", notes) : "Dựa trên dữ liệu phần cứng thực tế");
@@ -605,23 +853,23 @@ public class RecommendationScoringEngine
     private static (double Score, string Explain) ScorePriceValue(decimal price, double perfScore, ShoppingProfile profile)
     {
         var culture = CultureInfo.GetCultureInfo("vi-VN");
-        if (profile.MaxBudget.HasValue && profile.MaxBudget.Value > 0)
-        {
-            var ratio = (double)(price / profile.MaxBudget.Value);
-            if (ratio > 1.0)
-                return (Math.Max(15, 50 - (ratio - 1.0) * 100), $"Giá {price.ToString("N0", culture)}đ vượt trần ngân sách.");
+        var targetOrMax = profile.TargetBudget ?? profile.OriginalMaxBudget ?? profile.MaxBudget;
 
-            // Điểm ngọt: 65%–92% ngân sách cho giá trị cấu hình tối đa mà không chạm kịch trần
+        if (targetOrMax.HasValue && targetOrMax.Value > 0)
+        {
+            var ratio = (double)(price / targetOrMax.Value);
+            if (ratio > 1.0)
+                return (Math.Max(15, 50 - (ratio - 1.0) * 120), $"Giá {price.ToString("N0", culture)}đ vượt ngân sách gốc.");
+
             double budgetFit = ratio switch
             {
-                <= 0.55 => 78 + (perfScore * 0.12),
-                <= 0.90 => 84 + (perfScore * 0.14),
-                _ => 74 + (perfScore * 0.14)
+                <= 0.55 => 76 + (perfScore * 0.12),
+                <= 0.92 => 84 + (perfScore * 0.14),
+                _ => 78 + (perfScore * 0.14)
             };
-            return (Math.Clamp(budgetFit, 40, 99), $"Nằm gọn trong ngân sách ({ratio:P0} mức tối đa), tỷ lệ hiệu năng/giá tốt.");
+            return (Math.Clamp(budgetFit, 40, 99), $"Trong ngân sách gốc ({ratio:P0} mức mục tiêu/tối đa), tỷ lệ hiệu năng/giá tốt.");
         }
 
-        // Không có ngân sách cụ thể: tính cân bằng hiệu năng trên giá tiền (triệu VNĐ)
         double millions = (double)(price / 1_000_000m);
         if (millions <= 0.1) return (60, "Chưa rõ tương quan giá.");
         double pp = Math.Clamp(60 + (perfScore / Math.Max(4.0, millions)) * 6.5, 45, 96);
@@ -674,7 +922,7 @@ public class RecommendationScoringEngine
 
             case "Office":
                 if (specs.RamGb >= 8) score += 10;
-                if (specs.HasDedicatedGpu == true) score -= 5; // Máy gaming thường cồng kềnh, tốn pin hơn cho dân văn phòng
+                if (specs.HasDedicatedGpu == true) score -= 5;
                 if (specs.ScreenInches is >= 13 and <= 15.6) score += 6;
                 reasons.Add("phù hợp tác vụ văn phòng, học tập hàng ngày");
                 break;
@@ -693,7 +941,6 @@ public class RecommendationScoringEngine
                 break;
         }
 
-        // Tuổi thọ dự kiến >= 4 năm đòi hỏi tối thiểu 16GB RAM và SSD 512GB
         if (profile.ExpectedLifespanYears >= 4)
         {
             if (specs.RamGb >= 16) score += 5;
@@ -723,7 +970,6 @@ public class RecommendationScoringEngine
             return (s, false, specs.UpgradeabilityText ?? "RAM/SSD hàn liền, không nâng cấp được.");
         }
 
-        // Không tự đoán có khe nâng cấp nếu DB không công bố!
         return (45, true, "Chưa có dữ liệu xác thực về khe RAM/SSD trống trong thông số kho.");
     }
 
@@ -773,7 +1019,6 @@ public class RecommendationScoringEngine
         }
         else if (categoryName.Contains("Laptop", StringComparison.OrdinalIgnoreCase))
         {
-            // Thiếu trọng lượng -> không chấm tối đa
             score = Math.Min(score, 72);
             notes.Add("thiếu dữ liệu trọng lượng");
         }
@@ -786,7 +1031,6 @@ public class RecommendationScoringEngine
         if (ratedCount <= 0)
             return (55, true, "Sản phẩm chưa có đánh giá thực tế được công khai.");
 
-        // Bayesian average kéo về mức trung tính 3.8 khi ít đánh giá
         double bayesian = (avgRating * ratedCount + 3.8 * 3) / (ratedCount + 3);
         double score = Math.Clamp(bayesian * 20.0, 20, 100);
         return (score, false, $"Trung bình {avgRating:0.0}/5 sao từ {ratedCount} đánh giá xác thực.");
@@ -823,7 +1067,7 @@ public class RecommendationScoringEngine
         return (Math.Clamp(score, 30, 100), notes.Count > 0 ? string.Join(", ", notes) : "Cân đối các tiêu chí phụ.");
     }
 
-    private static void BuildInsightsAndWarnings(ScoredProductResult r, ShoppingProfile profile)
+    private static void BuildInsights(ScoredProductResult r, ShoppingProfile profile)
     {
         var culture = CultureInfo.GetCultureInfo("vi-VN");
         var topCriteria = r.Score.Criteria.OrderByDescending(c => c.RawScore).Take(3).ToList();
@@ -837,51 +1081,31 @@ public class RecommendationScoringEngine
         if (r.AverageRating >= 4.5 && r.ReviewCount > 0)
             r.Reasons.Add($"Được khách hàng EMUA đánh giá {r.AverageRating:0.0}/5 sao ({r.ReviewCount} lượt).");
 
-        if (profile.MaxBudget.HasValue)
-            r.Reasons.Add($"Phiên bản {r.RecommendedVariant.Label} giá {r.RecommendedVariant.Price.ToString("N0", culture)}đ nằm trong ngân sách tối đa {profile.MaxBudget.Value.ToString("N0", culture)}đ.");
+        r.Reasons.Add($"Phiên bản {r.RecommendedVariant.Label} giá {r.RecommendedVariant.Price.ToString("N0", culture)}đ (còn {r.RecommendedVariant.Stock} sản phẩm).");
 
         if (!string.IsNullOrWhiteSpace(r.Specs.CpuModel) || r.Specs.RamGb.HasValue)
-            r.Reasons.Add($"Cấu hình thực tế: {string.Join(", ", new[] { r.Specs.CpuModel, r.Specs.RamGb.HasValue ? $"RAM {r.Specs.RamGb}GB" : null, r.Specs.GpuModel }.Where(x => !string.IsNullOrWhiteSpace(x)))}.");
+            r.Reasons.Add($"Thông số thực tế: {string.Join(", ", new[] { r.Specs.CpuModel, r.Specs.RamGb.HasValue ? $"RAM {r.Specs.RamGb}GB" : null, r.Specs.GpuModel }.Where(x => !string.IsNullOrWhiteSpace(x)))}.");
 
         foreach (var c in r.Score.Criteria.Where(x => x.RawScore < 60 && !x.HasMissingData))
         {
-            r.Weaknesses.Add($"{c.Label} ở mức hạn chế ({c.Explanation}).");
+            var note = $"{c.Label}: {c.Explanation}";
+            r.Weaknesses.Add(note);
+            if (!r.Considerations.Contains(note)) r.Considerations.Add(note);
         }
 
         if (r.Specs.MissingSpecs.Count > 0)
         {
-            r.Warnings.Add($"Kho chưa cập nhật đầy đủ: {string.Join(", ", r.Specs.MissingSpecs)} — không tự suy đoán các thông số này.");
+            var missWarn = $"Kho chưa cập nhật: {string.Join(", ", r.Specs.MissingSpecs)} (Độ đầy đủ dữ liệu {r.DataCompletenessPercent:0}%).";
+            r.Warnings.Add(missWarn);
+            r.Considerations.Add(missWarn);
         }
 
         if (profile.PrimaryPurpose == "Gaming" && r.Specs.HasDedicatedGpu == false)
         {
-            r.Warnings.Add("Không có GPU rời: chỉ phù hợp game nhẹ/eSports cơ bản, không phù hợp game 3D AAA.");
+            var gWarn = "Không có GPU rời: chỉ phù hợp game nhẹ/eSports cơ bản, không phù hợp game 3D AAA.";
+            r.Warnings.Add(gWarn);
+            r.Considerations.Add(gWarn);
         }
-
-        if (profile.UpgradeabilityNeed == "Required" && r.Specs.IsUpgradeableVerified == false)
-        {
-            r.Warnings.Add("Không hỗ trợ nâng cấp RAM/SSD sau khi mua.");
-        }
-    }
-
-    private static int? ExtractExplicitMinRamRequirement(ShoppingProfile profile)
-    {
-        foreach (var c in profile.MustHaveConstraints)
-        {
-            var cl = c.ToLowerInvariant();
-            if ((cl.Contains("bắt buộc") || cl.Contains("tối thiểu")) && cl.Contains("16gb"))
-                return 16;
-            if ((cl.Contains("bắt buộc") || cl.Contains("tối thiểu")) && cl.Contains("32gb"))
-                return 32;
-        }
-        return null;
-    }
-
-    private static bool HasExplicitDedicatedGpuRequirement(ShoppingProfile profile)
-    {
-        var q = (profile.RawQuery ?? "").ToLowerInvariant();
-        return q.Contains("bắt buộc card rời") || q.Contains("phải có card rời") || q.Contains("bắt buộc rtx") ||
-               profile.MustHaveConstraints.Any(c => c.Contains("bắt buộc", StringComparison.OrdinalIgnoreCase) && c.Contains("GPU", StringComparison.OrdinalIgnoreCase));
     }
 
     private static string BuildVariantLabel(CandidateVariantRow v)

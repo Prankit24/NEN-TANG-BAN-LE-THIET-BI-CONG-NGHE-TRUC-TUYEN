@@ -1,0 +1,787 @@
+﻿{
+    "version":  "V2",
+    "totalScenarios":  14,
+    "passedScenarios":  14,
+    "categoryAccuracyPercent":  100,
+    "hardConstraintViolationRatePercent":  0,
+    "originalBudgetViolationRatePercent":  0,
+    "legacyOriginalBudgetViolationRatePercent":  0,
+    "legacyCategoryAccuracyPercent":  28.6,
+    "brandConstraintAccuracyPercent":  100,
+    "requiredSpecAccuracyPercent":  100,
+    "noMatchAccuracyPercent":  100,
+    "missingDataTransparencyPercent":  100,
+    "topKRelevancePercent":  100,
+    "avgLegacyMs":  298.7,
+    "avgEngineMs":  736.9,
+    "offlineFallbackPassed":  true,
+    "conversationalRefinementPassed":  true,
+    "providerChecks":  [
+                           {
+                               "provider":  "RuleBasedFallback",
+                               "success":  true,
+                               "elapsedMs":  737,
+                               "detail":  "14/14 scenarios passed offline deterministic."
+                           },
+                           {
+                               "provider":  "Gemini",
+                               "success":  false,
+                               "elapsedMs":  580,
+                               "detail":  "HttpRequestException: Gemini HTTP 404: NOT_FOUND: models/gemini-1.5-flash is not found for API version v1beta, or is not supported for generateContent. Call ModelService.ListModels to see the list of available models and their supported methods."
+                           },
+                           {
+                               "provider":  "Groq",
+                               "success":  false,
+                               "elapsedMs":  291,
+                               "detail":  "HttpRequestException: Groq HTTP 404: invalid_request_error: The model `llama-3.3-70b-versatile` does not exist or you do not have access to it."
+                           }
+                       ],
+    "cases":  [
+                  {
+                      "scenarioName":  "1. Sinh viên CNTT (tầm 17 triệu)",
+                      "query":  "Mình là sinh viên CNTT cần mua laptop học lập trình, chạy VS Code và Docker tầm 17 triệu",
+                      "originalMaxBudget":  17000000,
+                      "flexibleMaxBudget":  19550000,
+                      "legacyCount":  3,
+                      "legacyTop3":  [
+                                         "iPad mini 7 (A17 Pro) WiFi 128GB (13.990.000đ)",
+                                         "Acer Aspire 3 A315-59 (11.990.000đ)",
+                                         "ASUS Vivobook Go 15 E1504FA (12.990.000đ)"
+                                     ],
+                      "legacyMs":  593,
+                      "legacyBudgetViolated":  false,
+                      "legacyCategoryViolated":  false,
+                      "matchStatus":  "ExactMatch",
+                      "exactMatchCount":  3,
+                      "alternativeMatchCount":  0,
+                      "engineExactTop3":  [
+                                              "Acer Aspire 3 A315-59 — 11.990.000đ (74,7đ | Dữ liệu 62%)",
+                                              "Lenovo IdeaPad Slim 3 15IAH8 — 13.990.000đ (68,8đ | Dữ liệu 50%)",
+                                              "ASUS Vivobook Go 15 E1504FA — 12.990.000đ (67,7đ | Dữ liệu 50%)"
+                                          ],
+                      "engineAlternatives":  [
+
+                                             ],
+                      "engineScores":  [
+                                           74.7,
+                                           68.8,
+                                           67.7
+                                       ],
+                      "engineMs":  884,
+                      "parserSource":  "RuleBasedFallback",
+                      "categoryPassed":  true,
+                      "originalBudgetPassed":  true,
+                      "hardConstraintsPassed":  true,
+                      "brandConstraintPassed":  true,
+                      "requiredSpecPassed":  true,
+                      "noMatchAccuracyPassed":  true,
+                      "missingDataTransparencyPassed":  true,
+                      "topKRelevancePassed":  true,
+                      "overallPassed":  true,
+                      "detectedConflicts":  [
+
+                                            ],
+                      "unverifiedSpecSamples":  [
+                                                    "GPU chưa cập nhật trong dữ liệu kho",
+                                                    "Pin chưa cập nhật trong dữ liệu kho",
+                                                    "Trọng lượng chưa cập nhật trong dữ liệu kho",
+                                                    "Khả năng nâng cấp RAM/SSD chưa cập nhật trong dữ liệu kho"
+                                                ],
+                      "failureReasons":  [
+
+                                         ]
+                  },
+                  {
+                      "scenarioName":  "2. Nhân viên văn phòng (dưới 16 triệu)",
+                      "query":  "Laptop văn phòng Word Excel mỏng nhẹ dưới 16 triệu",
+                      "originalMaxBudget":  16000000,
+                      "flexibleMaxBudget":  17600000,
+                      "legacyCount":  3,
+                      "legacyTop3":  [
+                                         "Màn hình di động ASUS ZenScreen MB16ACV 15.6 inch (4.790.000đ)",
+                                         "Apple EarPods USB-C Có Dây (550.000đ)",
+                                         "Hộp đựng ổ cứng SSD NVMe ASUS ROG Strix Arion (1.390.000đ)"
+                                     ],
+                      "legacyMs":  262,
+                      "legacyBudgetViolated":  false,
+                      "legacyCategoryViolated":  true,
+                      "matchStatus":  "ExactMatch",
+                      "exactMatchCount":  3,
+                      "alternativeMatchCount":  0,
+                      "engineExactTop3":  [
+                                              "Acer Aspire 3 A315-59 — 11.990.000đ (70,3đ | Dữ liệu 62%)",
+                                              "Lenovo IdeaPad Slim 3 15IAH8 — 13.990.000đ (66,1đ | Dữ liệu 50%)",
+                                              "ASUS Vivobook Go 15 E1504FA — 12.990.000đ (65,4đ | Dữ liệu 50%)"
+                                          ],
+                      "engineAlternatives":  [
+
+                                             ],
+                      "engineScores":  [
+                                           70.3,
+                                           66.1,
+                                           65.4
+                                       ],
+                      "engineMs":  537,
+                      "parserSource":  "RuleBasedFallback",
+                      "categoryPassed":  true,
+                      "originalBudgetPassed":  true,
+                      "hardConstraintsPassed":  true,
+                      "brandConstraintPassed":  true,
+                      "requiredSpecPassed":  true,
+                      "noMatchAccuracyPassed":  true,
+                      "missingDataTransparencyPassed":  true,
+                      "topKRelevancePassed":  true,
+                      "overallPassed":  true,
+                      "detectedConflicts":  [
+
+                                            ],
+                      "unverifiedSpecSamples":  [
+                                                    "GPU chưa cập nhật trong dữ liệu kho",
+                                                    "Pin chưa cập nhật trong dữ liệu kho",
+                                                    "Trọng lượng chưa cập nhật trong dữ liệu kho",
+                                                    "Khả năng nâng cấp RAM/SSD chưa cập nhật trong dữ liệu kho"
+                                                ],
+                      "failureReasons":  [
+
+                                         ]
+                  },
+                  {
+                      "scenarioName":  "3. Game thủ RTX 4060 (tối đa 33 triệu)",
+                      "query":  "Laptop chơi game AAA Cyberpunk RTX 4060 ngân sách tối đa 33 triệu",
+                      "originalMaxBudget":  33000000,
+                      "flexibleMaxBudget":  36300000,
+                      "legacyCount":  3,
+                      "legacyTop3":  [
+                                         "Apple EarPods USB-C Có Dây (550.000đ)",
+                                         "Nguồn máy tính MSI MAG A650BN 650W 80 Plus Bronze (1.390.000đ)",
+                                         "Hộp đựng ổ cứng SSD NVMe ASUS ROG Strix Arion (1.390.000đ)"
+                                     ],
+                      "legacyMs":  292,
+                      "legacyBudgetViolated":  false,
+                      "legacyCategoryViolated":  true,
+                      "matchStatus":  "ExactMatch",
+                      "exactMatchCount":  3,
+                      "alternativeMatchCount":  0,
+                      "engineExactTop3":  [
+                                              "HP Victus 16-r0127TX — 28.490.000đ (87,2đ | Dữ liệu 75%)",
+                                              "Acer Predator Helios Neo 16 — 29.510.000đ (84,2đ | Dữ liệu 62%)",
+                                              "MSI Cyborg 15 — 20.080.000đ (82,9đ | Dữ liệu 75%)"
+                                          ],
+                      "engineAlternatives":  [
+
+                                             ],
+                      "engineScores":  [
+                                           87.2,
+                                           84.2,
+                                           82.9
+                                       ],
+                      "engineMs":  1221,
+                      "parserSource":  "RuleBasedFallback",
+                      "categoryPassed":  true,
+                      "originalBudgetPassed":  true,
+                      "hardConstraintsPassed":  true,
+                      "brandConstraintPassed":  true,
+                      "requiredSpecPassed":  true,
+                      "noMatchAccuracyPassed":  true,
+                      "missingDataTransparencyPassed":  true,
+                      "topKRelevancePassed":  true,
+                      "overallPassed":  true,
+                      "detectedConflicts":  [
+
+                                            ],
+                      "unverifiedSpecSamples":  [
+                                                    "Pin chưa cập nhật trong dữ liệu kho",
+                                                    "Trọng lượng chưa cập nhật trong dữ liệu kho",
+                                                    "Khả năng nâng cấp RAM/SSD chưa cập nhật trong dữ liệu kho"
+                                                ],
+                      "failureReasons":  [
+
+                                         ]
+                  },
+                  {
+                      "scenarioName":  "4. Lập trình viên 16GB RAM (dưới 30 triệu)",
+                      "query":  "Laptop lập trình viên chạy Visual Studio Docker cần 16GB RAM dùng 4 năm dưới 30 triệu",
+                      "originalMaxBudget":  30000000,
+                      "flexibleMaxBudget":  33000000,
+                      "legacyCount":  3,
+                      "legacyTop3":  [
+                                         "Apple EarPods USB-C Có Dây (550.000đ)",
+                                         "Nguồn máy tính MSI MAG A650BN 650W 80 Plus Bronze (1.390.000đ)",
+                                         "Hộp đựng ổ cứng SSD NVMe ASUS ROG Strix Arion (1.390.000đ)"
+                                     ],
+                      "legacyMs":  263,
+                      "legacyBudgetViolated":  false,
+                      "legacyCategoryViolated":  true,
+                      "matchStatus":  "ExactMatch",
+                      "exactMatchCount":  3,
+                      "alternativeMatchCount":  0,
+                      "engineExactTop3":  [
+                                              "ASUS Zenbook 14 OLED — 22.130.000đ (86,5đ | Dữ liệu 62%)",
+                                              "HP Victus 16-r0127TX — 28.490.000đ (83,7đ | Dữ liệu 75%)",
+                                              "Lenovo ThinkPad E14 Gen 6 — 19.990.000đ (83,6đ | Dữ liệu 62%)"
+                                          ],
+                      "engineAlternatives":  [
+
+                                             ],
+                      "engineScores":  [
+                                           86.5,
+                                           83.7,
+                                           83.6
+                                       ],
+                      "engineMs":  714,
+                      "parserSource":  "RuleBasedFallback",
+                      "categoryPassed":  true,
+                      "originalBudgetPassed":  true,
+                      "hardConstraintsPassed":  true,
+                      "brandConstraintPassed":  true,
+                      "requiredSpecPassed":  true,
+                      "noMatchAccuracyPassed":  true,
+                      "missingDataTransparencyPassed":  true,
+                      "topKRelevancePassed":  true,
+                      "overallPassed":  true,
+                      "detectedConflicts":  [
+
+                                            ],
+                      "unverifiedSpecSamples":  [
+                                                    "GPU chưa cập nhật trong dữ liệu kho",
+                                                    "Pin chưa cập nhật trong dữ liệu kho",
+                                                    "Khả năng nâng cấp RAM/SSD chưa cập nhật trong dữ liệu kho",
+                                                    "Trọng lượng chưa cập nhật trong dữ liệu kho"
+                                                ],
+                      "failureReasons":  [
+
+                                         ]
+                  },
+                  {
+                      "scenarioName":  "5. Thiết kế đồ họa render (tối đa 35 triệu)",
+                      "query":  "Laptop thiết kế đồ họa Photoshop Premiere render ngân sách tối đa 35 triệu",
+                      "originalMaxBudget":  35000000,
+                      "flexibleMaxBudget":  38500000,
+                      "legacyCount":  3,
+                      "legacyTop3":  [
+                                         "Apple EarPods USB-C Có Dây (550.000đ)",
+                                         "Hộp đựng ổ cứng SSD NVMe ASUS ROG Strix Arion (1.390.000đ)",
+                                         "Nguồn máy tính MSI MAG A650BN 650W 80 Plus Bronze (1.390.000đ)"
+                                     ],
+                      "legacyMs":  265,
+                      "legacyBudgetViolated":  false,
+                      "legacyCategoryViolated":  true,
+                      "matchStatus":  "ExactMatch",
+                      "exactMatchCount":  3,
+                      "alternativeMatchCount":  0,
+                      "engineExactTop3":  [
+                                              "HP Victus 16-r0127TX — 28.490.000đ (85,4đ | Dữ liệu 75%)",
+                                              "Acer Predator Helios Neo 16 — 29.510.000đ (82,4đ | Dữ liệu 62%)",
+                                              "MSI Cyborg 15 — 20.080.000đ (81,5đ | Dữ liệu 75%)"
+                                          ],
+                      "engineAlternatives":  [
+
+                                             ],
+                      "engineScores":  [
+                                           85.4,
+                                           82.4,
+                                           81.5
+                                       ],
+                      "engineMs":  613,
+                      "parserSource":  "RuleBasedFallback",
+                      "categoryPassed":  true,
+                      "originalBudgetPassed":  true,
+                      "hardConstraintsPassed":  true,
+                      "brandConstraintPassed":  true,
+                      "requiredSpecPassed":  true,
+                      "noMatchAccuracyPassed":  true,
+                      "missingDataTransparencyPassed":  true,
+                      "topKRelevancePassed":  true,
+                      "overallPassed":  true,
+                      "detectedConflicts":  [
+
+                                            ],
+                      "unverifiedSpecSamples":  [
+                                                    "Pin chưa cập nhật trong dữ liệu kho",
+                                                    "Trọng lượng chưa cập nhật trong dữ liệu kho",
+                                                    "Khả năng nâng cấp RAM/SSD chưa cập nhật trong dữ liệu kho"
+                                                ],
+                      "failureReasons":  [
+
+                                         ]
+                  },
+                  {
+                      "scenarioName":  "6. Người có ngân sách thấp (điện thoại dưới 6 triệu)",
+                      "query":  "Điện thoại giá rẻ pin trâu dưới 6 triệu",
+                      "originalMaxBudget":  6000000,
+                      "flexibleMaxBudget":  6600000,
+                      "legacyCount":  3,
+                      "legacyTop3":  [
+                                         "Samsung Galaxy Fit3 (1.190.000đ)",
+                                         "Samsung Galaxy Buds FE (1.490.000đ)",
+                                         "Xiaomi Redmi 14C 128GB (2.990.000đ)"
+                                     ],
+                      "legacyMs":  266,
+                      "legacyBudgetViolated":  false,
+                      "legacyCategoryViolated":  true,
+                      "matchStatus":  "ExactMatch",
+                      "exactMatchCount":  3,
+                      "alternativeMatchCount":  0,
+                      "engineExactTop3":  [
+                                              "Samsung Galaxy A16 5G 128GB — 5.290.000đ (70,9đ | Dữ liệu 83%)",
+                                              "vivo Y28 128GB — 5.290.000đ (70,9đ | Dữ liệu 50%)",
+                                              "OPPO A3 128GB — 4.490.000đ (69,7đ | Dữ liệu 67%)"
+                                          ],
+                      "engineAlternatives":  [
+
+                                             ],
+                      "engineScores":  [
+                                           70.9,
+                                           70.9,
+                                           69.7
+                                       ],
+                      "engineMs":  560,
+                      "parserSource":  "RuleBasedFallback",
+                      "categoryPassed":  true,
+                      "originalBudgetPassed":  true,
+                      "hardConstraintsPassed":  true,
+                      "brandConstraintPassed":  true,
+                      "requiredSpecPassed":  true,
+                      "noMatchAccuracyPassed":  true,
+                      "missingDataTransparencyPassed":  true,
+                      "topKRelevancePassed":  true,
+                      "overallPassed":  true,
+                      "detectedConflicts":  [
+
+                                            ],
+                      "unverifiedSpecSamples":  [
+                                                    "Màn hình chưa cập nhật trong dữ liệu kho",
+                                                    "Pin chưa cập nhật trong dữ liệu kho",
+                                                    "Camera chưa cập nhật trong dữ liệu kho"
+                                                ],
+                      "failureReasons":  [
+
+                                         ]
+                  },
+                  {
+                      "scenarioName":  "7. Ưu tiên pin và trọng lượng (siêu nhẹ -\u003e Unknown không tự PASS)",
+                      "query":  "Laptop siêu nhẹ pin lâu mang đi làm cả ngày dưới 30 triệu",
+                      "originalMaxBudget":  30000000,
+                      "flexibleMaxBudget":  33000000,
+                      "legacyCount":  3,
+                      "legacyTop3":  [
+                                         "Apple EarPods USB-C Có Dây (550.000đ)",
+                                         "Nguồn máy tính MSI MAG A650BN 650W 80 Plus Bronze (1.390.000đ)",
+                                         "Hộp đựng ổ cứng SSD NVMe ASUS ROG Strix Arion (1.390.000đ)"
+                                     ],
+                      "legacyMs":  285,
+                      "legacyBudgetViolated":  false,
+                      "legacyCategoryViolated":  true,
+                      "matchStatus":  "ExactMatch",
+                      "exactMatchCount":  3,
+                      "alternativeMatchCount":  0,
+                      "engineExactTop3":  [
+                                              "ASUS Zenbook 14 OLED — 22.130.000đ (80,7đ | Dữ liệu 62%)",
+                                              "HP Pavilion Aero 13 — 18.390.000đ (75,0đ | Dữ liệu 62%)",
+                                              "ASUS Vivobook S 14 OLED M5406WA — 28.990.000đ (74,2đ | Dữ liệu 62%)"
+                                          ],
+                      "engineAlternatives":  [
+
+                                             ],
+                      "engineScores":  [
+                                           80.7,
+                                           75,
+                                           74.2
+                                       ],
+                      "engineMs":  521,
+                      "parserSource":  "RuleBasedFallback",
+                      "categoryPassed":  true,
+                      "originalBudgetPassed":  true,
+                      "hardConstraintsPassed":  true,
+                      "brandConstraintPassed":  true,
+                      "requiredSpecPassed":  true,
+                      "noMatchAccuracyPassed":  true,
+                      "missingDataTransparencyPassed":  true,
+                      "topKRelevancePassed":  true,
+                      "overallPassed":  true,
+                      "detectedConflicts":  [
+
+                                            ],
+                      "unverifiedSpecSamples":  [
+                                                    "GPU chưa cập nhật trong dữ liệu kho",
+                                                    "Pin chưa cập nhật trong dữ liệu kho",
+                                                    "Khả năng nâng cấp RAM/SSD chưa cập nhật trong dữ liệu kho"
+                                                ],
+                      "failureReasons":  [
+
+                                         ]
+                  },
+                  {
+                      "scenarioName":  "8. Nhu cầu mâu thuẫn (MacBook siêu nhẹ \u003c 12tr nâng cấp RAM RTX)",
+                      "query":  "Laptop MacBook siêu nhẹ dưới 12 triệu bắt buộc nâng cấp RAM chơi game AAA RTX",
+                      "originalMaxBudget":  12000000,
+                      "flexibleMaxBudget":  13200000,
+                      "legacyCount":  3,
+                      "legacyTop3":  [
+                                         "Dell UltraSharp U2424H 24 inch FHD 120Hz (6.490.000đ)",
+                                         "Lenovo Tab P12 kèm Bút Tab Pen Plus (7.990.000đ)",
+                                         "Apple EarPods USB-C Có Dây (550.000đ)"
+                                     ],
+                      "legacyMs":  259,
+                      "legacyBudgetViolated":  false,
+                      "legacyCategoryViolated":  true,
+                      "matchStatus":  "NoExactMatch",
+                      "exactMatchCount":  0,
+                      "alternativeMatchCount":  2,
+                      "engineExactTop3":  [
+
+                                          ],
+                      "engineAlternatives":  [
+                                                 "Acer Aspire 3 A315-59 — 11.990.000đ (Không thuộc thương hiệu bắt buộc (Apple, sản phẩm là Acer); Card đồ họa (GPU) chưa được xác minh trong thông số kho)",
+                                                 "ASUS Vivobook Go 15 E1504FA — 12.990.000đ (Vượt ngân sách gốc +990.000đ (giá 12.990.000đ \u003e 12.000.000đ); Không thuộc thương hiệu bắt buộc (Apple, sản phẩm là ASUS))"
+                                             ],
+                      "engineScores":  [
+
+                                       ],
+                      "engineMs":  984,
+                      "parserSource":  "RuleBasedFallback",
+                      "categoryPassed":  true,
+                      "originalBudgetPassed":  true,
+                      "hardConstraintsPassed":  true,
+                      "brandConstraintPassed":  true,
+                      "requiredSpecPassed":  true,
+                      "noMatchAccuracyPassed":  true,
+                      "missingDataTransparencyPassed":  true,
+                      "topKRelevancePassed":  true,
+                      "overallPassed":  true,
+                      "detectedConflicts":  [
+                                                "Ngân sách tối đa 12.000.000đ khá hạn chế so với yêu cầu GPU rời / chơi game AAA (thường từ 17–25 triệu đồng trở lên).",
+                                                "Yêu cầu laptop chơi game/hiệu năng cực cao (GPU rời) mâu thuẫn với yêu cầu siêu nhẹ (\u003c= 1.45kg) do giới hạn tản nhiệt.",
+                                                "Các dòng MacBook sử dụng RAM hàn chết (Unified Memory), không hỗ trợ nâng cấp RAM/SSD sau khi mua.",
+                                                "Ngân sách 12.000.000đ hiện chưa có mẫu MacBook mới chính hãng trong tầm giá này."
+                                            ],
+                      "unverifiedSpecSamples":  [
+                                                    "Card đồ họa (GPU) chưa được xác minh trong thông số kho",
+                                                    "Trọng lượng (chưa có dữ liệu kg để xác minh yêu cầu \u003c= 1,45kg)",
+                                                    "GPU chưa cập nhật trong dữ liệu kho",
+                                                    "Pin chưa cập nhật trong dữ liệu kho"
+                                                ],
+                      "failureReasons":  [
+
+                                         ]
+                  },
+                  {
+                      "scenarioName":  "9. Đa thương hiệu bắt buộc (MSI hoặc HP dưới 28 triệu)",
+                      "query":  "Laptop gaming MSI hoặc HP dưới 28 triệu ưu tiên đánh giá pin và trọng lượng",
+                      "originalMaxBudget":  28000000,
+                      "flexibleMaxBudget":  30800000,
+                      "legacyCount":  3,
+                      "legacyTop3":  [
+                                         "Nguồn máy tính MSI MAG A650BN 650W 80 Plus Bronze (1.390.000đ)",
+                                         "Nguồn máy tính MSI MAG A850GL PCIE5 850W Gold (2.990.000đ)",
+                                         "Máy in Laser trắng đen HP LaserJet M211d (In 2 mặt) (3.290.000đ)"
+                                     ],
+                      "legacyMs":  246,
+                      "legacyBudgetViolated":  false,
+                      "legacyCategoryViolated":  true,
+                      "matchStatus":  "ExactMatch",
+                      "exactMatchCount":  3,
+                      "alternativeMatchCount":  0,
+                      "engineExactTop3":  [
+                                              "MSI Cyborg 15 — 20.080.000đ (84,1đ | Dữ liệu 75%)",
+                                              "HP Envy x360 14 — 22.950.000đ (70,1đ | Dữ liệu 50%)",
+                                              "HP Pavilion Aero 13 — 18.390.000đ (68,9đ | Dữ liệu 62%)"
+                                          ],
+                      "engineAlternatives":  [
+
+                                             ],
+                      "engineScores":  [
+                                           84.1,
+                                           70.1,
+                                           68.9
+                                       ],
+                      "engineMs":  482,
+                      "parserSource":  "RuleBasedFallback",
+                      "categoryPassed":  true,
+                      "originalBudgetPassed":  true,
+                      "hardConstraintsPassed":  true,
+                      "brandConstraintPassed":  true,
+                      "requiredSpecPassed":  true,
+                      "noMatchAccuracyPassed":  true,
+                      "missingDataTransparencyPassed":  true,
+                      "topKRelevancePassed":  true,
+                      "overallPassed":  true,
+                      "detectedConflicts":  [
+
+                                            ],
+                      "unverifiedSpecSamples":  [
+                                                    "Pin chưa cập nhật trong dữ liệu kho",
+                                                    "Khả năng nâng cấp RAM/SSD chưa cập nhật trong dữ liệu kho",
+                                                    "GPU chưa cập nhật trong dữ liệu kho",
+                                                    "Trọng lượng chưa cập nhật trong dữ liệu kho"
+                                                ],
+                      "failureReasons":  [
+
+                                         ]
+                  },
+                  {
+                      "scenarioName":  "10. Kho không có sản phẩm phù hợp (Laptop dưới 3 triệu)",
+                      "query":  "Laptop mới chính hãng dưới 3 triệu",
+                      "originalMaxBudget":  3000000,
+                      "flexibleMaxBudget":  3300000,
+                      "legacyCount":  3,
+                      "legacyTop3":  [
+                                         "Apple EarPods USB-C Có Dây (550.000đ)",
+                                         "Hộp đựng ổ cứng SSD NVMe ASUS ROG Strix Arion (1.390.000đ)",
+                                         "Nguồn máy tính MSI MAG A650BN 650W 80 Plus Bronze (1.390.000đ)"
+                                     ],
+                      "legacyMs":  239,
+                      "legacyBudgetViolated":  false,
+                      "legacyCategoryViolated":  true,
+                      "matchStatus":  "NoExactMatch",
+                      "exactMatchCount":  0,
+                      "alternativeMatchCount":  3,
+                      "engineExactTop3":  [
+
+                                          ],
+                      "engineAlternatives":  [
+                                                 "Acer Aspire 3 A315-59 — 11.990.000đ (Vượt ngân sách gốc +8.990.000đ (giá 11.990.000đ \u003e 3.000.000đ); GPU chưa cập nhật trong dữ liệu kho)",
+                                                 "ASUS Vivobook Go 15 E1504FA — 12.990.000đ (Vượt ngân sách gốc +9.990.000đ (giá 12.990.000đ \u003e 3.000.000đ); GPU chưa cập nhật trong dữ liệu kho)",
+                                                 "Lenovo IdeaPad Slim 3 15IAH8 — 13.990.000đ (Vượt ngân sách gốc +10.990.000đ (giá 13.990.000đ \u003e 3.000.000đ); GPU chưa cập nhật trong dữ liệu kho)"
+                                             ],
+                      "engineScores":  [
+
+                                       ],
+                      "engineMs":  948,
+                      "parserSource":  "RuleBasedFallback",
+                      "categoryPassed":  true,
+                      "originalBudgetPassed":  true,
+                      "hardConstraintsPassed":  true,
+                      "brandConstraintPassed":  true,
+                      "requiredSpecPassed":  true,
+                      "noMatchAccuracyPassed":  true,
+                      "missingDataTransparencyPassed":  true,
+                      "topKRelevancePassed":  true,
+                      "overallPassed":  true,
+                      "detectedConflicts":  [
+
+                                            ],
+                      "unverifiedSpecSamples":  [
+                                                    "GPU chưa cập nhật trong dữ liệu kho",
+                                                    "Pin chưa cập nhật trong dữ liệu kho",
+                                                    "Trọng lượng chưa cập nhật trong dữ liệu kho",
+                                                    "Khả năng nâng cấp RAM/SSD chưa cập nhật trong dữ liệu kho"
+                                                ],
+                      "failureReasons":  [
+
+                                         ]
+                  },
+                  {
+                      "scenarioName":  "11. Gemini \u0026 Groq cùng lỗi (Offline Deterministic AI Learning)",
+                      "query":  "Tư vấn laptop học trí tuệ nhân tạo AI và lập trình dưới 34 triệu",
+                      "originalMaxBudget":  34000000,
+                      "flexibleMaxBudget":  37400000,
+                      "legacyCount":  3,
+                      "legacyTop3":  [
+                                         "ASUS ROG Harpe Ace Aim Lab Edition (2.990.000đ)",
+                                         "AirPods 4 (3.990.000đ)",
+                                         "Apple AirPods 4 Chống Ồn Chủ Động (ANC) (4.590.000đ)"
+                                     ],
+                      "legacyMs":  247,
+                      "legacyBudgetViolated":  false,
+                      "legacyCategoryViolated":  false,
+                      "matchStatus":  "ExactMatch",
+                      "exactMatchCount":  3,
+                      "alternativeMatchCount":  0,
+                      "engineExactTop3":  [
+                                              "HP Victus 16-r0127TX — 28.490.000đ (85,4đ | Dữ liệu 75%)",
+                                              "Acer Predator Helios Neo 16 — 29.510.000đ (82,4đ | Dữ liệu 62%)",
+                                              "MSI Cyborg 15 — 20.080.000đ (81,5đ | Dữ liệu 75%)"
+                                          ],
+                      "engineAlternatives":  [
+
+                                             ],
+                      "engineScores":  [
+                                           85.4,
+                                           82.4,
+                                           81.5
+                                       ],
+                      "engineMs":  590,
+                      "parserSource":  "RuleBasedFallback",
+                      "categoryPassed":  true,
+                      "originalBudgetPassed":  true,
+                      "hardConstraintsPassed":  true,
+                      "brandConstraintPassed":  true,
+                      "requiredSpecPassed":  true,
+                      "noMatchAccuracyPassed":  true,
+                      "missingDataTransparencyPassed":  true,
+                      "topKRelevancePassed":  true,
+                      "overallPassed":  true,
+                      "detectedConflicts":  [
+
+                                            ],
+                      "unverifiedSpecSamples":  [
+                                                    "Pin chưa cập nhật trong dữ liệu kho",
+                                                    "Trọng lượng chưa cập nhật trong dữ liệu kho",
+                                                    "Khả năng nâng cấp RAM/SSD chưa cập nhật trong dữ liệu kho"
+                                                ],
+                      "failureReasons":  [
+
+                                         ]
+                  },
+                  {
+                      "scenarioName":  "12. Biên: Thương hiệu ưu tiên mềm (ưu tiên ASUS dưới 25tr)",
+                      "query":  "Laptop lập trình ưu tiên ASUS dưới 25 triệu",
+                      "originalMaxBudget":  25000000,
+                      "flexibleMaxBudget":  27500000,
+                      "legacyCount":  3,
+                      "legacyTop3":  [
+                                         "Hộp đựng ổ cứng SSD NVMe ASUS ROG Strix Arion (1.390.000đ)",
+                                         "Bộ phát WiFi 6 ASUS RT-AX57 Go Di Động (2.290.000đ)",
+                                         "ASUS ROG Harpe Ace Aim Lab Edition (2.990.000đ)"
+                                     ],
+                      "legacyMs":  340,
+                      "legacyBudgetViolated":  false,
+                      "legacyCategoryViolated":  true,
+                      "matchStatus":  "ExactMatch",
+                      "exactMatchCount":  3,
+                      "alternativeMatchCount":  0,
+                      "engineExactTop3":  [
+                                              "ASUS Zenbook 14 OLED — 22.130.000đ (87,0đ | Dữ liệu 62%)",
+                                              "Lenovo ThinkPad E14 Gen 6 — 19.990.000đ (82,7đ | Dữ liệu 62%)",
+                                              "HP Pavilion Aero 13 — 18.390.000đ (80,2đ | Dữ liệu 62%)"
+                                          ],
+                      "engineAlternatives":  [
+
+                                             ],
+                      "engineScores":  [
+                                           87,
+                                           82.7,
+                                           80.2
+                                       ],
+                      "engineMs":  1020,
+                      "parserSource":  "RuleBasedFallback",
+                      "categoryPassed":  true,
+                      "originalBudgetPassed":  true,
+                      "hardConstraintsPassed":  true,
+                      "brandConstraintPassed":  true,
+                      "requiredSpecPassed":  true,
+                      "noMatchAccuracyPassed":  true,
+                      "missingDataTransparencyPassed":  true,
+                      "topKRelevancePassed":  true,
+                      "overallPassed":  true,
+                      "detectedConflicts":  [
+
+                                            ],
+                      "unverifiedSpecSamples":  [
+                                                    "GPU chưa cập nhật trong dữ liệu kho",
+                                                    "Pin chưa cập nhật trong dữ liệu kho",
+                                                    "Khả năng nâng cấp RAM/SSD chưa cập nhật trong dữ liệu kho",
+                                                    "Trọng lượng chưa cập nhật trong dữ liệu kho"
+                                                ],
+                      "failureReasons":  [
+
+                                         ]
+                  },
+                  {
+                      "scenarioName":  "13. Biên: Đúng ngân sách 17 triệu vs vượt ngân sách tách riêng",
+                      "query":  "Laptop tầm 17 triệu học tập",
+                      "originalMaxBudget":  17000000,
+                      "flexibleMaxBudget":  19550000,
+                      "legacyCount":  3,
+                      "legacyTop3":  [
+                                         "iPad mini 7 (A17 Pro) WiFi 128GB (13.990.000đ)",
+                                         "Acer Aspire 3 A315-59 (11.990.000đ)",
+                                         "ASUS Vivobook Go 15 E1504FA (12.990.000đ)"
+                                     ],
+                      "legacyMs":  333,
+                      "legacyBudgetViolated":  false,
+                      "legacyCategoryViolated":  false,
+                      "matchStatus":  "ExactMatch",
+                      "exactMatchCount":  3,
+                      "alternativeMatchCount":  0,
+                      "engineExactTop3":  [
+                                              "Acer Aspire 3 A315-59 — 11.990.000đ (70,3đ | Dữ liệu 62%)",
+                                              "Lenovo IdeaPad Slim 3 15IAH8 — 13.990.000đ (66,1đ | Dữ liệu 50%)",
+                                              "ASUS Vivobook Go 15 E1504FA — 12.990.000đ (65,4đ | Dữ liệu 50%)"
+                                          ],
+                      "engineAlternatives":  [
+
+                                             ],
+                      "engineScores":  [
+                                           70.3,
+                                           66.1,
+                                           65.4
+                                       ],
+                      "engineMs":  670,
+                      "parserSource":  "RuleBasedFallback",
+                      "categoryPassed":  true,
+                      "originalBudgetPassed":  true,
+                      "hardConstraintsPassed":  true,
+                      "brandConstraintPassed":  true,
+                      "requiredSpecPassed":  true,
+                      "noMatchAccuracyPassed":  true,
+                      "missingDataTransparencyPassed":  true,
+                      "topKRelevancePassed":  true,
+                      "overallPassed":  true,
+                      "detectedConflicts":  [
+
+                                            ],
+                      "unverifiedSpecSamples":  [
+                                                    "GPU chưa cập nhật trong dữ liệu kho",
+                                                    "Pin chưa cập nhật trong dữ liệu kho",
+                                                    "Trọng lượng chưa cập nhật trong dữ liệu kho",
+                                                    "Khả năng nâng cấp RAM/SSD chưa cập nhật trong dữ liệu kho"
+                                                ],
+                      "failureReasons":  [
+
+                                         ]
+                  },
+                  {
+                      "scenarioName":  "14. Biên: Ngành Âm thanh tai nghe chống ồn dưới 8 triệu",
+                      "query":  "Tai nghe chống ồn ANC pin lâu dưới 8 triệu",
+                      "originalMaxBudget":  8000000,
+                      "flexibleMaxBudget":  8800000,
+                      "legacyCount":  3,
+                      "legacyTop3":  [
+                                         "Túi chống sốc Baseus Laptop 14 inch Chống Nước (450.000đ)",
+                                         "Pin sạc dự phòng Xiaomi Power Bank 10000mAh 33W tích hợp cáp (650.000đ)",
+                                         "Cáp Type-C 1m (149.000đ)"
+                                     ],
+                      "legacyMs":  292,
+                      "legacyBudgetViolated":  false,
+                      "legacyCategoryViolated":  false,
+                      "matchStatus":  "ExactMatch",
+                      "exactMatchCount":  3,
+                      "alternativeMatchCount":  0,
+                      "engineExactTop3":  [
+                                              "AirPods Pro 2 — 5.990.000đ (77,7đ | Dữ liệu 100%)",
+                                              "Tai nghe Sony WF-1000XM5 — 5.320.000đ (77,2đ | Dữ liệu 100%)",
+                                              "Tai nghe Sony WH-CH720N — 2.230.000đ (76,4đ | Dữ liệu 50%)"
+                                          ],
+                      "engineAlternatives":  [
+
+                                             ],
+                      "engineScores":  [
+                                           77.7,
+                                           77.2,
+                                           76.4
+                                       ],
+                      "engineMs":  573,
+                      "parserSource":  "RuleBasedFallback",
+                      "categoryPassed":  true,
+                      "originalBudgetPassed":  true,
+                      "hardConstraintsPassed":  true,
+                      "brandConstraintPassed":  true,
+                      "requiredSpecPassed":  true,
+                      "noMatchAccuracyPassed":  true,
+                      "missingDataTransparencyPassed":  true,
+                      "topKRelevancePassed":  true,
+                      "overallPassed":  true,
+                      "detectedConflicts":  [
+
+                                            ],
+                      "unverifiedSpecSamples":  [
+                                                    "Kết nối / Pin / Chuẩn kỹ thuật chưa cập nhật trong dữ liệu kho"
+                                                ],
+                      "failureReasons":  [
+
+                                         ]
+                  }
+              ]
+}
