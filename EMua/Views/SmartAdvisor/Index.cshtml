@@ -1,0 +1,336 @@
+@{
+    ViewData["Title"] = "Smart Advisor — Tư vấn & So sánh Thiết bị Thông minh";
+    var brands = ViewBag.Brands as List<string> ?? new List<string>();
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/customer/smart-advisor.css" asp-append-version="true" />
+}
+
+<div class="sa-page">
+    <div class="container">
+        @Html.AntiForgeryToken()
+
+        <!-- HERO -->
+        <div class="sa-hero">
+            <div class="sa-hero-badge">
+                <i class="bi bi-cpu-fill"></i> EMUA SMART ADVISOR & SCORING ENGINE
+            </div>
+            <h1>Hệ thống Hỗ trợ Ra quyết định Mua sắm Thông minh</h1>
+            <p>
+                Phân tích nhu cầu tự nhiên thành hồ sơ cấu trúc, chấm điểm đa tiêu chí trên dữ liệu kho hàng &amp; đánh giá thật tại PostgreSQL/Supabase, giải thích minh bạch lý do xếp hạng và so sánh trực quan tối đa 3 sản phẩm.
+            </p>
+        </div>
+
+        <!-- NAVIGATION TABS -->
+        <ul class="nav nav-pills sa-tabs gap-2 mb-3" id="advisorModeTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="tab-advisor-btn" data-bs-toggle="pill" data-bs-target="#tab-advisor" type="button" role="tab">
+                    <i class="bi bi-stars me-1"></i>Tư vấn &amp; Chấm điểm
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-compare-btn" data-bs-toggle="pill" data-bs-target="#tab-compare" type="button" role="tab">
+                    <i class="bi bi-columns-gap me-1"></i>So sánh thông minh <span class="badge bg-light text-dark ms-1" id="compareCountBadge">0</span>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="tab-bundle-btn" data-bs-toggle="pill" data-bs-target="#tab-bundle" type="button" role="tab">
+                    <i class="bi bi-boxes me-1"></i>Tối ưu Bộ thiết bị (Smart Bundle)
+                </button>
+            </li>
+        </ul>
+
+        <div class="tab-content">
+            <!-- ==================== TAB 1: SMART ADVISOR ==================== -->
+            <div class="tab-pane fade show active" id="tab-advisor" role="tabpanel">
+                <div class="sa-card">
+                    <div class="sa-section-title">
+                        <i class="bi bi-chat-square-text text-primary"></i>
+                        <span>1. Mô tả nhu cầu bằng ngôn ngữ tự nhiên hoặc chọn nhanh</span>
+                    </div>
+
+                    <div class="mb-3">
+                        <textarea id="saQueryInput" class="form-control" rows="3" maxlength="1000"
+                                  placeholder="Ví dụ: Mình là sinh viên CNTT cần laptop lập trình VS Code, Docker, dùng 4 năm, pin ổn, ngân sách tầm 17-20 triệu..."></textarea>
+                    </div>
+
+                    <!-- Quick Sample Prompts -->
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                        <span class="small text-muted fw-semibold">Mẫu nhanh:</span>
+                        <button type="button" class="sa-chip" data-sample="Mình là sinh viên CNTT cần laptop học lập trình VS Code và Docker dưới 18 triệu">🎓 Sinh viên CNTT</button>
+                        <button type="button" class="sa-chip" data-sample="Laptop văn phòng Word Excel mỏng nhẹ mang đi làm dưới 16 triệu">💼 Văn phòng</button>
+                        <button type="button" class="sa-chip" data-sample="Laptop gaming RTX 4060 chơi game AAA mượt dưới 33 triệu">🎮 Game thủ</button>
+                        <button type="button" class="sa-chip" data-sample="Laptop thiết kế đồ họa Photoshop Premiere cần 16GB RAM dưới 35 triệu">🎨 Đồ họa</button>
+                        <button type="button" class="sa-chip" data-sample="Điện thoại chụp ảnh đẹp pin trâu dưới 10 triệu">📱 Điện thoại</button>
+                        <button type="button" class="sa-chip" data-sample="Tai nghe chống ồn ANC pin lâu nghe nhạc dưới 8 triệu">🎧 Âm thanh</button>
+                    </div>
+
+                    <!-- Structured Quick Form -->
+                    <div class="border rounded-3 p-3 bg-light mb-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="small fw-bold text-dark"><i class="bi bi-sliders me-1"></i>Form tinh chỉnh nhanh (tùy chọn ghi đè)</span>
+                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="btnResetForm">Đặt lại form</button>
+                        </div>
+
+                        <div class="row g-2">
+                            <div class="col-md-3 col-sm-6">
+                                <label class="form-label small mb-1 fw-semibold">Danh mục</label>
+                                <select id="saCategory" class="form-select form-select-sm">
+                                    <option value="">Tự nhận diện từ mô tả</option>
+                                    <option value="Laptop">Laptop</option>
+                                    <option value="DienThoai">Điện thoại</option>
+                                    <option value="AmThanh">Tai nghe &amp; Loa</option>
+                                    <option value="PhuKien">Phụ kiện / Gear</option>
+                                    <option value="All">Tất cả thiết bị</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3 col-sm-6">
+                                <label class="form-label small mb-1 fw-semibold">Mục đích chính</label>
+                                <select id="saPurpose" class="form-select form-select-sm">
+                                    <option value="">Tự nhận diện</option>
+                                    <option value="ITStudent">Sinh viên CNTT</option>
+                                    <option value="Programming">Lập trình / Dev</option>
+                                    <option value="Office">Văn phòng / Học tập</option>
+                                    <option value="Gaming">Chơi game (Gaming)</option>
+                                    <option value="GraphicDesign">Thiết kế đồ họa / Dựng phim</option>
+                                    <option value="AI_Data">Trí tuệ nhân tạo / Dữ liệu</option>
+                                    <option value="Photography">Chụp ảnh / Sáng tạo nội dung</option>
+                                    <option value="AudioEntertainment">Nghe nhạc / Giải trí</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3 col-sm-6">
+                                <label class="form-label small mb-1 fw-semibold">Ngân sách tối thiểu (VNĐ)</label>
+                                <input type="number" id="saMinBudget" class="form-control form-control-sm" placeholder="VD: 10000000" step="500000" min="0" />
+                            </div>
+                            <div class="col-md-3 col-sm-6">
+                                <label class="form-label small mb-1 fw-semibold">Ngân sách tối đa (VNĐ)</label>
+                                <input type="number" id="saMaxBudget" class="form-control form-control-sm" placeholder="VD: 25000000" step="500000" min="0" />
+                            </div>
+
+                            <div class="col-md-2 col-sm-6">
+                                <label class="form-label small mb-1 fw-semibold">Thương hiệu</label>
+                                <select id="saBrand" class="form-select form-select-sm">
+                                    <option value="">Mọi hãng</option>
+                                    @foreach (var b in brands)
+                                    {
+                                        <option value="@b">@b</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-2 col-sm-6">
+                                <label class="form-label small mb-1 fw-semibold">Hiệu năng</label>
+                                <select id="saPerf" class="form-select form-select-sm">
+                                    <option value="">Tự động</option>
+                                    <option value="Basic">Cơ bản</option>
+                                    <option value="Medium">Trung bình</option>
+                                    <option value="High">Cao</option>
+                                    <option value="Extreme">Rất cao</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2 col-sm-6">
+                                <label class="form-label small mb-1 fw-semibold">Pin</label>
+                                <select id="saBattery" class="form-select form-select-sm">
+                                    <option value="">Tự động</option>
+                                    <option value="Low">Không ưu tiên</option>
+                                    <option value="Medium">Cân bằng</option>
+                                    <option value="High">Pin trâu</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2 col-sm-6">
+                                <label class="form-label small mb-1 fw-semibold">Trọng lượng</label>
+                                <select id="saWeight" class="form-select form-select-sm">
+                                    <option value="">Tự động</option>
+                                    <option value="Any">Không quan trọng</option>
+                                    <option value="Light">Gọn nhẹ</option>
+                                    <option value="UltraLight">Siêu nhẹ</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2 col-sm-6">
+                                <label class="form-label small mb-1 fw-semibold">Nâng cấp</label>
+                                <select id="saUpgrade" class="form-select form-select-sm">
+                                    <option value="">Tự động</option>
+                                    <option value="None">Không cần</option>
+                                    <option value="NiceToHave">Nên có</option>
+                                    <option value="Required">Bắt buộc nâng cấp</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2 col-sm-6">
+                                <label class="form-label small mb-1 fw-semibold">Dùng (năm)</label>
+                                <input type="number" id="saYears" class="form-control form-control-sm" min="1" max="10" placeholder="VD: 4" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="saUseAiToggle" checked />
+                            <label class="form-check-label small" for="saUseAiToggle">
+                                Dùng AI (Gemini → Groq) hỗ trợ hiểu nhu cầu &amp; diễn giải (tự động chuyển thuật toán nội bộ nếu AI lỗi)
+                            </label>
+                        </div>
+
+                        <button type="button" id="btnRunAdvisor" class="btn btn-primary fw-semibold px-4">
+                            <i class="bi bi-cpu me-1"></i>Phân tích &amp; Chấm điểm
+                        </button>
+                    </div>
+                </div>
+
+                <!-- RESULTS CONTAINER -->
+                <div id="saResultsArea" class="d-none">
+                    <!-- Security / Empty / Conflict Alerts -->
+                    <div id="saAlertBox"></div>
+
+                    <!-- Analyzed Profile + Recommended Config -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-lg-6">
+                            <div class="sa-card h-100 mb-0">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <div class="sa-section-title mb-0"><i class="bi bi-person-lines-fill text-primary"></i>Hồ sơ nhu cầu (Structured Profile)</div>
+                                    <span class="badge bg-primary-subtle text-primary" id="saParserBadge">RuleBased</span>
+                                </div>
+                                <div class="sa-profile-grid" id="saProfileGrid"></div>
+                                <div id="saClarificationBox" class="mt-3"></div>
+                            </div>
+                        </div>
+
+                        <div class="col-lg-6">
+                            <div class="sa-card h-100 mb-0">
+                                <div class="sa-section-title"><i class="bi bi-pc-display text-success"></i>Cấu hình khuyến nghị &amp; Tổng kết</div>
+                                <div id="saRecommendedConfigBox" class="small"></div>
+                                <hr class="my-2" />
+                                <div id="saExecutiveSummaryBox" class="small text-dark"></div>
+                                <div class="mt-2 small text-muted" id="saMetaTiming"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Top 3 Products -->
+                    <div class="sa-card">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                            <div class="sa-section-title mb-0">
+                                <i class="bi bi-trophy-fill text-warning"></i>
+                                <span>Top Sản phẩm phù hợp nhất (Dữ liệu thật EMUA)</span>
+                            </div>
+                            <span class="small text-muted" id="saEvaluatedCountText"></span>
+                        </div>
+                        <div class="row g-3" id="saTopProductsGrid"></div>
+
+                        <!-- Near-budget / relaxed fallback (only shown separately if strict results = 0) -->
+                        <div id="saNearBudgetSection" class="d-none mt-4 pt-3 border-top">
+                            <h6 class="fw-bold text-warning-emphasis mb-2">
+                                <i class="bi bi-exclamation-triangle me-1"></i>Phương án tham khảo gần nhất (KHÔNG đạt toàn bộ ràng buộc ban đầu)
+                            </h6>
+                            <div class="row g-3" id="saNearBudgetGrid"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==================== TAB 2: SMART COMPARISON ==================== -->
+            <div class="tab-pane fade" id="tab-compare" role="tabpanel">
+                <div class="sa-card">
+                    <div class="sa-section-title">
+                        <i class="bi bi-columns-gap text-primary"></i>
+                        <span>So sánh tối đa 3 sản phẩm theo thông số &amp; nhu cầu thực tế</span>
+                    </div>
+
+                    <div class="row g-2 align-items-end mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold mb-1">Tìm thêm sản phẩm từ kho EMUA để so sánh</label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" id="saCompareSearchInput" class="form-control" placeholder="Nhập tên máy (vd: ASUS, MacBook, Legion, iPhone...)" />
+                                <button type="button" id="btnCompareSearch" class="btn btn-outline-primary">Tìm</button>
+                            </div>
+                        </div>
+                        <div class="col-md-6 text-md-end">
+                            <button type="button" id="btnRunCompare" class="btn btn-primary btn-sm fw-semibold">
+                                <i class="bi bi-arrow-left-right me-1"></i>Chạy so sánh ngay
+                            </button>
+                            <button type="button" id="btnClearCompare" class="btn btn-outline-secondary btn-sm ms-1">Xóa danh sách</button>
+                        </div>
+                    </div>
+
+                    <div id="saCompareSearchResults" class="d-flex flex-wrap gap-2 mb-3"></div>
+                    <div id="saSelectedCompareChips" class="d-flex flex-wrap gap-2 mb-3"></div>
+                    <div id="saComparisonOutput"></div>
+                </div>
+            </div>
+
+            <!-- ==================== TAB 3: SMART BUNDLE ==================== -->
+            <div class="tab-pane fade" id="tab-bundle" role="tabpanel">
+                <div class="sa-card">
+                    <div class="sa-section-title">
+                        <i class="bi bi-boxes text-primary"></i>
+                        <span>Tối ưu bộ thiết bị theo tổng ngân sách (Smart Bundle)</span>
+                    </div>
+                    <p class="small text-muted mb-3">
+                        Thuật toán phân bổ ngân sách vào các thiết bị đang còn hàng thực tế và kiểm tra độ tương thích kết nối dựa trên thông số công bố. Hệ thống chỉ thêm vào giỏ hàng khi bạn bấm xác nhận.
+                    </p>
+
+                    <div class="row g-3 align-items-end mb-3">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold mb-1">Tổng ngân sách tối đa (VNĐ)</label>
+                            <input type="number" id="saBundleBudget" class="form-control form-control-sm" value="22000000" step="500000" min="500000" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold mb-1">Mục đích bộ thiết bị</label>
+                            <select id="saBundlePurpose" class="form-select form-select-sm">
+                                <option value="ITStudent">Sinh viên CNTT / Lập trình</option>
+                                <option value="Office">Văn phòng / Làm việc</option>
+                                <option value="Gaming">Chơi game / Setup góc máy</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <button type="button" id="btnOptimizeBundle" class="btn btn-primary btn-sm w-100 fw-semibold">
+                                <i class="bi bi-magic me-1"></i>Tối ưu bộ thiết bị
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="d-flex flex-wrap gap-3 mb-3 small">
+                        <label class="form-check"><input class="form-check-input" type="checkbox" id="bndLaptop" checked /> Laptop chính</label>
+                        <label class="form-check"><input class="form-check-input" type="checkbox" id="bndMouse" checked /> Chuột</label>
+                        <label class="form-check"><input class="form-check-input" type="checkbox" id="bndKeyboard" checked /> Bàn phím</label>
+                        <label class="form-check"><input class="form-check-input" type="checkbox" id="bndAudio" checked /> Tai nghe / Loa</label>
+                        <label class="form-check"><input class="form-check-input" type="checkbox" id="bndAccessory" checked /> Phụ kiện sạc/cáp</label>
+                        <label class="form-check"><input class="form-check-input" type="checkbox" id="bndMonitor" /> Màn hình</label>
+                    </div>
+
+                    <div id="saBundleOutput"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sticky Compare Tray -->
+        <div class="sa-compare-bar d-none" id="saCompareTray">
+            <div>
+                <i class="bi bi-columns-gap me-2"></i>
+                Đã chọn <strong id="saTrayCount">0</strong>/3 sản phẩm để so sánh:
+                <span id="saTrayNames" class="small text-info ms-1"></span>
+            </div>
+            <button type="button" class="btn btn-light btn-sm fw-semibold" id="btnTrayCompareNow">
+                So sánh ngay <i class="bi bi-arrow-right ms-1"></i>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Review Intelligence Modal -->
+<div class="modal fade" id="saReviewIntelModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold fs-6"><i class="bi bi-chat-quote-fill text-primary me-2"></i>Phân tích đánh giá khách hàng thật</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body" id="saReviewIntelBody">
+                <div class="text-center py-3"><div class="spinner-border spinner-border-sm text-primary"></div></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/customer/smart-advisor.js" asp-append-version="true"></script>
+}

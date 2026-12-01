@@ -15,6 +15,8 @@ namespace EMua.Controllers
         private readonly DomainClassifier _domainClassifier;
         private readonly AIServiceOrchestrator _aiOrchestrator;
         private readonly RecommendationService _recommendationService;
+        private readonly EntityExtractor _entityExtractor;
+        private readonly RecommendationScoringEngine _scoringEngine;
         private readonly OrderTrackingAssistant _orderTracking;
         private readonly ILogger<AIController> _logger;
 
@@ -22,12 +24,16 @@ namespace EMua.Controllers
             DomainClassifier domainClassifier,
             AIServiceOrchestrator aiOrchestrator,
             RecommendationService recommendationService,
+            EntityExtractor entityExtractor,
+            RecommendationScoringEngine scoringEngine,
             OrderTrackingAssistant orderTracking,
             ILogger<AIController> logger)
         {
             _domainClassifier = domainClassifier;
             _aiOrchestrator = aiOrchestrator;
             _recommendationService = recommendationService;
+            _entityExtractor = entityExtractor;
+            _scoringEngine = scoringEngine;
             _orderTracking = orderTracking;
             _logger = logger;
         }
@@ -45,6 +51,18 @@ namespace EMua.Controllers
                     message = "Vui lòng nhập câu hỏi."
                 });
             }
+
+            var (isSafe, sanitizedMsg, rejectionMsg) = PromptSecurityGuard.ValidateAndSanitize(request.Message);
+            if (!isSafe)
+            {
+                return BadRequest(new
+                {
+                    domain = "Security",
+                    message = rejectionMsg,
+                    isLimitReached = false
+                });
+            }
+            request.Message = sanitizedMsg;
 
             var totalTimer = System.Diagnostics.Stopwatch.StartNew();
 
@@ -228,9 +246,50 @@ namespace EMua.Controllers
             try
             {
                 var dbTimer = System.Diagnostics.Stopwatch.StartNew();
-                (productContext, recommendedProducts, lowestExistingPrice) =
-                    await _recommendationService
-                        .GetProductRecommendationsAsync(request.Message, cancellationToken);
+                productContext = "";
+                recommendedProducts = new List<ProductRecommendationDto>();
+                lowestExistingPrice = null;
+
+                // Sử dụng Scoring Engine mới cho câu hỏi tư vấn mới khi nhận diện được danh mục hoặc mục đích sử dụng
+                if (isShopping && !isFollowUp)
+                {
+                    var profile = _entityExtractor.ExtractProfile(request.Message);
+                    if (profile.ProductCategory != "All" || profile.PrimaryPurpose != "General")
+                    {
+                        var scoredRes = await _scoringEngine.EvaluateAsync(profile, allowNearBudgetFallback: false, cancellationToken);
+                        lowestExistingPrice = scoredRes.LowestCategoryPrice;
+
+                        if (scoredRes.TopProducts.Count > 0)
+                        {
+                            recommendedProducts = scoredRes.TopProducts.Select(p => new ProductRecommendationDto(
+                                Id: p.ProductId,
+                                Name: p.ProductName,
+                                MinPrice: p.RecommendedVariant.Price,
+                                InStock: p.TotalStock > 0,
+                                ImageUrl: p.ImageUrl,
+                                DetailUrl: p.DetailUrl,
+                                Description: string.Join(" • ", p.Strengths.Take(2)),
+                                Specs: $"Điểm phù hợp: {p.Score.TotalScore:0.0}/100 | CPU: {p.Specs.CpuModel ?? "N/A"}, RAM: {(p.Specs.RamGb.HasValue ? p.Specs.RamGb + "GB" : "N/A")}"
+                            )).ToList();
+
+                            var sbCtx = new System.Text.StringBuilder();
+                            foreach (var sp in scoredRes.TopProducts)
+                            {
+                                sbCtx.AppendLine($"- [{sp.CategoryName}] {sp.ProductName} ({sp.RecommendedVariant.Label}) | Giá: {sp.RecommendedVariant.Price:N0}đ | Điểm phù hợp: {sp.Score.TotalScore:0.0}/100 | Điểm mạnh: {string.Join("; ", sp.Strengths.Take(2))}");
+                            }
+                            productContext = sbCtx.ToString();
+                        }
+                    }
+                }
+
+                // Fallback sang tìm kiếm từ khóa/model cụ thể nếu Scoring Engine chưa xử lý (vd hỏi tên model cụ thể)
+                if (recommendedProducts.Count == 0 && string.IsNullOrWhiteSpace(productContext))
+                {
+                    (productContext, recommendedProducts, lowestExistingPrice) =
+                        await _recommendationService
+                            .GetProductRecommendationsAsync(request.Message, cancellationToken);
+                }
+
                 dbTimer.Stop();
 
                 // Nếu là câu hỏi tiếp nối và truy vấn từ khóa mới không có sản phẩm, dùng ngữ cảnh sản phẩm từ phiên trước

@@ -30,7 +30,14 @@ namespace EMua.Services.AI
             _logger = logger;
         }
 
-        public async Task<string> AskAsync(string message, System.Threading.CancellationToken cancellationToken = default)
+        public Task<string> AskAsync(string message, System.Threading.CancellationToken cancellationToken = default)
+            => AskWithSystemPromptAsync(AIPrompts.StoreAssistant, message, expectJson: false, cancellationToken);
+
+        public async Task<string> AskWithSystemPromptAsync(
+            string systemPrompt,
+            string message,
+            bool expectJson = false,
+            System.Threading.CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(message))
                 throw new ArgumentException(
@@ -80,9 +87,14 @@ namespace EMua.Services.AI
             var generationConfig =
                 new System.Collections.Generic.Dictionary<string, object>
                 {
-                    ["maxOutputTokens"] = 800,
-                    ["temperature"] = 0.3
+                    ["maxOutputTokens"] = expectJson ? 900 : 800,
+                    ["temperature"] = expectJson ? 0.1 : 0.3
                 };
+
+            if (expectJson)
+            {
+                generationConfig["responseMimeType"] = "application/json";
+            }
 
             // Tắt suy nghĩ kéo dài (thinking) không cần thiết để phản hồi tức thì
             if (model.StartsWith(
@@ -106,7 +118,7 @@ namespace EMua.Services.AI
                     {
                         new
                         {
-                            text = AIPrompts.StoreAssistant
+                            text = string.IsNullOrWhiteSpace(systemPrompt) ? AIPrompts.StoreAssistant : systemPrompt
                         }
                     }
                 },

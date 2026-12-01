@@ -19,5 +19,11 @@ namespace EMua.Services.AI
         /// <param name="cancellationToken">Token hủy request.</param>
         /// <returns>Phản hồi văn bản từ AI.</returns>
         Task<string> AskAsync(string message, System.Threading.CancellationToken cancellationToken = default);
+
+        Task<string> AskWithSystemPromptAsync(
+            string systemPrompt,
+            string message,
+            bool expectJson = false,
+            System.Threading.CancellationToken cancellationToken = default);
     }
 }

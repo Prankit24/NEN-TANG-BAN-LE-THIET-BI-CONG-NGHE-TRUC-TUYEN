@@ -1,0 +1,235 @@
+/* =====================================================
+   EMUA Smart Advisor & Intelligent Shopping System UI
+   ===================================================== */
+
+.sa-page {
+    background: var(--emua-page-bg, #F4F6FA);
+    padding: 28px 0 56px;
+    min-height: 75vh;
+}
+
+.sa-hero {
+    background: linear-gradient(135deg, #172033 0%, #243b6b 55%, #315EFB 100%);
+    color: #fff;
+    padding: 28px 32px;
+    border-radius: 14px;
+    margin-bottom: 24px;
+    position: relative;
+    overflow: hidden;
+}
+
+.sa-hero-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    padding: 4px 12px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+}
+
+.sa-hero h1 {
+    font-size: 26px;
+    font-weight: 700;
+    margin-bottom: 8px;
+}
+
+.sa-hero p {
+    color: rgba(255, 255, 255, 0.86);
+    margin-bottom: 0;
+    max-width: 760px;
+    font-size: 14px;
+}
+
+.sa-card {
+    background: #fff;
+    border: 1px solid var(--emua-border, #DCE3ED);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+}
+
+.sa-section-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--emua-text, #172033);
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sa-chip {
+    border: 1px solid var(--emua-border, #DCE3ED);
+    background: #f8fafc;
+    color: #334155;
+    border-radius: 999px;
+    padding: 5px 12px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.sa-chip:hover {
+    border-color: var(--emua-primary, #315EFB);
+    background: var(--emua-primary-light, #eef2ff);
+    color: var(--emua-primary, #315EFB);
+}
+
+.sa-profile-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 10px;
+}
+
+.sa-profile-item {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 10px 12px;
+}
+
+.sa-profile-item small {
+    display: block;
+    font-size: 11.5px;
+    color: var(--emua-muted, #64748B);
+    margin-bottom: 2px;
+}
+
+.sa-profile-item strong {
+    font-size: 13.5px;
+    color: var(--emua-text, #172033);
+}
+
+.sa-product-card {
+    background: #fff;
+    border: 1px solid var(--emua-border, #DCE3ED);
+    border-radius: 12px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    transition: border-color 0.2s ease;
+    position: relative;
+}
+
+.sa-product-card.is-rank-1 {
+    border-color: #315EFB;
+    box-shadow: 0 8px 24px rgba(49, 94, 251, 0.08);
+}
+
+.sa-rank-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #eef2ff;
+    color: #315EFB;
+}
+
+.sa-rank-1 .sa-rank-badge {
+    background: #315EFB;
+    color: #fff;
+}
+
+.sa-score-pill {
+    font-size: 15px;
+    font-weight: 800;
+    color: #16a34a;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    padding: 4px 10px;
+    border-radius: 8px;
+}
+
+.sa-prod-thumb {
+    width: 100%;
+    height: 175px;
+    object-fit: contain;
+    background: #f8fafc;
+    border-radius: 8px;
+    padding: 10px;
+    margin: 12px 0;
+}
+
+.sa-spec-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+
+.sa-spec-tag {
+    font-size: 11.5px;
+    background: #f1f5f9;
+    color: #334155;
+    padding: 3px 8px;
+    border-radius: 6px;
+}
+
+.sa-breakdown-bar {
+    height: 6px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.sa-breakdown-fill {
+    height: 100%;
+    background: #315EFB;
+    border-radius: 999px;
+}
+
+.sa-compare-bar {
+    position: sticky;
+    bottom: 16px;
+    z-index: 40;
+    background: #172033;
+    color: #fff;
+    padding: 12px 18px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.28);
+}
+
+.sa-compare-table th {
+    background: #f8fafc;
+    font-size: 13px;
+    font-weight: 600;
+    width: 180px;
+}
+
+.sa-compare-table td {
+    font-size: 13.5px;
+    vertical-align: middle;
+}
+
+.sa-tabs .nav-link {
+    font-weight: 600;
+    font-size: 14px;
+    color: #475569;
+    border-radius: 8px;
+    padding: 8px 16px;
+}
+
+.sa-tabs .nav-link.active {
+    background: #315EFB;
+    color: #fff;
+}
+
+@media (max-width: 768px) {
+    .sa-hero { padding: 20px 18px; }
+    .sa-hero h1 { font-size: 21px; }
+}

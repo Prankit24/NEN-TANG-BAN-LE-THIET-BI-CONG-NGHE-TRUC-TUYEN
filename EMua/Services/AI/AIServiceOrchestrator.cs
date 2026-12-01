@@ -48,7 +48,14 @@ namespace EMua.Services.AI
         /// Gửi câu hỏi tới AI với cơ chế fallback:
         /// Gemini → Groq (khi lỗi tạm thời).
         /// </summary>
-        public async Task<string> AskAsync(string message, CancellationToken cancellationToken = default)
+        public Task<string> AskAsync(string message, CancellationToken cancellationToken = default)
+            => AskWithSystemPromptAsync(AIPrompts.StoreAssistant, message, expectJson: false, cancellationToken);
+
+        public async Task<string> AskWithSystemPromptAsync(
+            string systemPrompt,
+            string message,
+            bool expectJson = false,
+            CancellationToken cancellationToken = default)
         {
             var totalTimer = Stopwatch.StartNew();
 
@@ -56,7 +63,7 @@ namespace EMua.Services.AI
             try
             {
                 var geminiTimer = Stopwatch.StartNew();
-                var result = await _geminiService.AskAsync(message, cancellationToken);
+                var result = await _geminiService.AskWithSystemPromptAsync(systemPrompt, message, expectJson, cancellationToken);
                 geminiTimer.Stop();
 
                 LastUsedProvider = _geminiService.ProviderName;
@@ -92,7 +99,7 @@ namespace EMua.Services.AI
             try
             {
                 var groqTimer = Stopwatch.StartNew();
-                var result = await _groqService.AskAsync(message, cancellationToken);
+                var result = await _groqService.AskWithSystemPromptAsync(systemPrompt, message, expectJson, cancellationToken);
                 groqTimer.Stop();
 
                 LastUsedProvider = _groqService.ProviderName;
