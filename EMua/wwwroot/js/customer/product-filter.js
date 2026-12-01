@@ -41,24 +41,6 @@
         return url;
     }
 
-    document.querySelectorAll("[data-clear-filter]").forEach(btn => {
-        btn.addEventListener("click", () => {
-            const target = btn.getAttribute("data-clear-filter");
-            if (target === "category" && category) category.value = "";
-            if (target === "brand") {
-                if (brand) brand.value = "";
-                if (brandIdsInput) brandIdsInput.value = "";
-            }
-            if (target === "price") {
-                if (price) price.value = "";
-                if (minPriceInput) minPriceInput.value = "";
-                if (maxPriceInput) maxPriceInput.value = "";
-            }
-            if (target === "keyword" && keyword) keyword.value = "";
-            window.location.href = urlFromFilters().toString();
-        });
-    });
-
     function setLoading(loading) {
         results.classList.toggle("emua-results-loading", loading);
         results.setAttribute("aria-busy", String(loading));
@@ -129,7 +111,16 @@
         timer = setTimeout(() => resetAndLoad(), 350);
     });
 
-    [category, brand, price, sort].filter(Boolean).forEach(el => el.addEventListener("change", () => resetAndLoad()));
+    brand?.addEventListener("change", () => {
+        if (brandIdsInput) brandIdsInput.value = "";
+        resetAndLoad();
+    });
+    price?.addEventListener("change", () => {
+        if (minPriceInput) minPriceInput.value = "";
+        if (maxPriceInput) maxPriceInput.value = "";
+        resetAndLoad();
+    });
+    [category, sort].filter(Boolean).forEach(el => el.addEventListener("change", () => resetAndLoad()));
     form.addEventListener("submit", event => { event.preventDefault(); resetAndLoad(); });
 
     // Bắt sự kiện chuyển trang phân trang mượt mà qua delegation

@@ -98,45 +98,6 @@
 
         <div id="emuaFilterStatus" class="emua-filter-status" role="status" aria-live="polite"></div>
 
-        @if (!string.IsNullOrEmpty(activeCategoryName) || activeBrandNames.Any() || minPrice.HasValue || maxPrice.HasValue || !string.IsNullOrEmpty(priceRange) || !string.IsNullOrEmpty(keyword))
-        {
-            <div id="emuaActiveFilterChips" class="d-flex flex-wrap align-items-center gap-2 mb-3">
-                <span class="text-muted small me-1">Đang lọc:</span>
-                @if (!string.IsNullOrEmpty(activeCategoryName))
-                {
-                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center gap-1 py-1 px-2">
-                        Danh mục: @activeCategoryName
-                        <button type="button" class="btn-close btn-close-sm ms-1" style="font-size:0.65rem;" aria-label="Xóa danh mục" data-clear-filter="category"></button>
-                    </span>
-                }
-                @if (activeBrandNames.Any())
-                {
-                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center gap-1 py-1 px-2">
-                        Thương hiệu: @string.Join(", ", activeBrandNames)
-                        <button type="button" class="btn-close btn-close-sm ms-1" style="font-size:0.65rem;" aria-label="Xóa thương hiệu" data-clear-filter="brand"></button>
-                    </span>
-                }
-                @if (minPrice.HasValue || maxPrice.HasValue)
-                {
-                    var priceLabel = minPrice.HasValue && maxPrice.HasValue
-                        ? $"{minPrice.Value:N0}đ – {maxPrice.Value:N0}đ"
-                        : maxPrice.HasValue ? $"Dưới {maxPrice.Value:N0}đ" : $"Từ {minPrice!.Value:N0}đ";
-                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center gap-1 py-1 px-2">
-                        Giá: @priceLabel
-                        <button type="button" class="btn-close btn-close-sm ms-1" style="font-size:0.65rem;" aria-label="Xóa khoảng giá" data-clear-filter="price"></button>
-                    </span>
-                }
-                @if (!string.IsNullOrEmpty(keyword))
-                {
-                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center gap-1 py-1 px-2">
-                        Từ khóa: "@keyword"
-                        <button type="button" class="btn-close btn-close-sm ms-1" style="font-size:0.65rem;" aria-label="Xóa từ khóa" data-clear-filter="keyword"></button>
-                    </span>
-                }
-                <a href="@Url.Action("Index", "Product")" class="btn btn-link btn-sm text-decoration-none text-danger p-0 ms-1">Xóa tất cả</a>
-            </div>
-        }
-
         <!-- LƯỚI SẢN PHẨM AJAX RESULT -->
         <div id="emuaProductResults" aria-busy="false">
             <partial name="_ProductList" model="products" />
