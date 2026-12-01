@@ -55,7 +55,8 @@ public class ProductController : StaffControllerBase
         string? sort = "id-asc",
         int page = 1,
         int pageSize = 12,
-        string? imageFilter = null)
+        string? imageFilter = null,
+        string? specsFilter = null)
     {
         var query = _db.SanPhams.AsNoTracking()
             .Include(x => x.MaDanhMucNavigation)
@@ -128,6 +129,17 @@ public class ProductController : StaffControllerBase
                                   || p.BienTheSanPhams.Any(v => v.HinhAnh != null && !v.HinhAnh.Contains("no-image")));
         }
 
+        // Lọc sản phẩm thiếu thông số kỹ thuật quan trọng (phục vụ Smart Advisor & Knowledge Base)
+        if (string.Equals(specsFilter, "missing", StringComparison.OrdinalIgnoreCase))
+        {
+            query = query.Where(p =>
+                string.IsNullOrWhiteSpace(p.ThongSoKyThuat) ||
+                (p.MaDanhMucNavigation != null && p.MaDanhMucNavigation.TenDanhMuc != null &&
+                 p.MaDanhMucNavigation.TenDanhMuc.ToLower().Contains("laptop") &&
+                 (!p.ThongSoKyThuat.ToLower().Contains("pin") && !p.ThongSoKyThuat.ToLower().Contains("wh") ||
+                  !p.ThongSoKyThuat.ToLower().Contains("kg"))));
+        }
+
         // Sắp xếp trực tiếp tại Database (Server-side OrderBy)
         sort = string.IsNullOrWhiteSpace(sort) ? "id-asc" : sort.Trim();
         query = sort switch
@@ -151,10 +163,18 @@ public class ProductController : StaffControllerBase
             .Take(pageSize)
             .ToListAsync();
 
-        // Đếm số sản phẩm thiếu ảnh riêng lẻ chỉ khi cần
+        // Đếm số sản phẩm thiếu ảnh & thiếu thông số quan trọng tại Database
         int missingImageCount = await _db.SanPhams.AsNoTracking()
             .CountAsync(p => !p.SanPhamHinhAnhs.Any(img => img.DuongDanAnh != null && !img.DuongDanAnh.Contains("no-image"))
                           && !p.BienTheSanPhams.Any(v => v.HinhAnh != null && !v.HinhAnh.Contains("no-image")));
+
+        int missingSpecsCount = await _db.SanPhams.AsNoTracking()
+            .CountAsync(p =>
+                string.IsNullOrWhiteSpace(p.ThongSoKyThuat) ||
+                (p.MaDanhMucNavigation != null && p.MaDanhMucNavigation.TenDanhMuc != null &&
+                 p.MaDanhMucNavigation.TenDanhMuc.ToLower().Contains("laptop") &&
+                 (!p.ThongSoKyThuat.ToLower().Contains("pin") && !p.ThongSoKyThuat.ToLower().Contains("wh") ||
+                  !p.ThongSoKyThuat.ToLower().Contains("kg"))));
 
         ViewBag.Search = q;
         ViewBag.Status = status ?? "all";
@@ -162,7 +182,9 @@ public class ProductController : StaffControllerBase
         ViewBag.CategoryId = categoryId;
         ViewBag.StockFilter = stockFilter ?? "all";
         ViewBag.ImageFilter = imageFilter ?? "all";
+        ViewBag.SpecsFilter = specsFilter ?? "all";
         ViewBag.MissingImageCount = missingImageCount;
+        ViewBag.MissingSpecsCount = missingSpecsCount;
         ViewBag.Sort = sort;
         ViewBag.CurrentPage = page;
         ViewBag.TotalPages = totalPages;

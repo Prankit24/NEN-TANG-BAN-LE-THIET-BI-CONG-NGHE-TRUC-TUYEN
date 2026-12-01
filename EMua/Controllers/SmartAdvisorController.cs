@@ -230,9 +230,9 @@ public class SmartAdvisorController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Benchmark(CancellationToken cancellationToken)
+    public async Task<IActionResult> Benchmark(bool includeProviders = false, CancellationToken cancellationToken = default)
     {
-        var summary = await _benchmarkService.RunAllAsync(cancellationToken);
+        var summary = await _benchmarkService.RunAllAsync(includeProviders, cancellationToken);
         return Json(summary);
     }
 

@@ -35,21 +35,25 @@ Schema JSON bắt buộc:
   ""productCategory"": ""Laptop | DienThoai | Tablet | AmThanh | Gaming | PhuKien | ManHinh | All"",
   ""minBudget"": number_or_null,
   ""maxBudget"": number_or_null,
+  ""targetBudget"": number_or_null,
   ""primaryPurpose"": ""Office | ITStudent | Programming | Gaming | GraphicDesign | AI_Data | Photography | AudioEntertainment | General"",
   ""secondaryPurpose"": string_or_null,
   ""softwareNeeds"": [string],
   ""gameNeeds"": [string],
   ""preferredBrands"": [string],
+  ""brandConstraintMode"": ""None | Mandatory | Preferred"",
   ""performanceRequirement"": ""Basic | Medium | High | Extreme"",
   ""batteryRequirement"": ""Low | Medium | High"",
   ""weightRequirement"": ""Any | Light | UltraLight"",
   ""upgradeabilityNeed"": ""None | NiceToHave | Required"",
   ""expectedLifespanYears"": number_or_null,
+  ""minRamGb"": number_or_null,
+  ""requiresDedicatedGpu"": boolean,
   ""mustHaveConstraints"": [string],
   ""flexiblePreferences"": [string]
 }
 
-Lưu ý đơn vị tiền VNĐ: 20 triệu -> 20000000, 500k -> 500000. Chỉ trả về JSON hợp lệ.";
+Lưu ý đơn vị tiền VNĐ: 20 triệu -> 20000000, 500k -> 500000. Không tự ý tăng thêm 15% vào maxBudget khi khách nói tầm/khoảng; giữ nguyên giá trị khách nêu. Chỉ trả về JSON hợp lệ.";
 
         public const string AdvisorNarrator = @"
 Bạn là Chuyên gia Tư vấn Thiết bị Công nghệ EMUA.

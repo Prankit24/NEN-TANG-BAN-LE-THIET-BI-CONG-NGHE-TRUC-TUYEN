@@ -94,34 +94,31 @@ public class ResponseGenerator
     {
         var culture = CultureInfo.GetCultureInfo("vi-VN");
         var p = response.Profile;
+        var origMax = p.OriginalMaxBudget ?? p.MaxBudget;
         var sb = new StringBuilder();
 
-        if (response.TopProducts.Count == 0)
+        if (response.ExactMatches.Count == 0)
         {
-            sb.Append($"Hệ thống đã kiểm tra {response.CandidateEvaluatedCount} sản phẩm đang hiển thị và còn hàng trong nhóm {FormatCategoryLabel(p.ProductCategory)}, nhưng chưa có mẫu nào đáp ứng đồng thời toàn bộ điều kiện ngân sách");
-            if (p.MaxBudget.HasValue) sb.Append($" (tối đa {p.MaxBudget.Value.ToString("N0", culture)}đ)");
-            sb.Append(" và ràng buộc kỹ thuật bắt buộc.");
+            sb.Append($"[NoExactMatch] Trong {response.CandidateEvaluatedCount} sản phẩm đang hiển thị & còn hàng thuộc nhóm {FormatCategoryLabel(p.ProductCategory)}, không có mẫu nào đáp ứng 100% các điều kiện bắt buộc");
+            if (origMax.HasValue) sb.Append($" (ngân sách gốc <= {origMax.Value.ToString("N0", culture)}đ)");
+            if (p.BrandConstraintMode == "Mandatory" && p.PreferredBrands.Count > 0)
+                sb.Append($" và thương hiệu {string.Join("/", p.PreferredBrands)}");
+            sb.Append(".");
 
-            if (response.LowestCategoryPrice.HasValue)
-            {
+            if (response.AlternativeMatches.Count > 0)
+                sb.Append($" Hệ thống đề xuất riêng {response.AlternativeMatches.Count} phương án thay thế gần nhất bên dưới kèm chi tiết tiêu chí chưa đạt/chưa xác minh.");
+            else if (response.LowestCategoryPrice.HasValue)
                 sb.Append($" Hiện mức giá thấp nhất còn hàng trong danh mục này là {response.LowestCategoryPrice.Value.ToString("N0", culture)}đ.");
-            }
             return sb.ToString();
         }
 
-        var top1 = response.TopProducts[0];
-        sb.Append($"Dựa trên {response.CandidateEvaluatedCount} sản phẩm đạt lọc từ kho thực tế EMUA cho nhu cầu {FormatPurposeLabel(p.PrimaryPurpose)}");
-        if (p.MaxBudget.HasValue) sb.Append($" (ngân sách tối đa {p.MaxBudget.Value.ToString("N0", culture)}đ)");
-        sb.Append($", **{top1.ProductName}** ({top1.RecommendedVariant.Price.ToString("N0", culture)}đ) đạt điểm phù hợp cao nhất **{top1.Score.TotalScore:0.0}/100**. ");
+        var top1 = response.ExactMatches[0];
+        sb.Append($"Đã đối chiếu {response.CandidateEvaluatedCount} ứng viên kho thực tế cho nhu cầu {FormatPurposeLabel(p.PrimaryPurpose)}");
+        if (origMax.HasValue) sb.Append($" (ngân sách gốc <= {origMax.Value.ToString("N0", culture)}đ)");
+        sb.Append($". **{top1.ProductName}** ({top1.RecommendedVariant.Price.ToString("N0", culture)}đ) đạt điểm phù hợp tiêu chí cao nhất **{top1.Score.TotalScore:0.0}/100** (độ đầy đủ dữ liệu {top1.DataCompletenessPercent:0}%). ");
 
-        if (top1.Strengths.Count > 0)
-        {
-            sb.Append($"Điểm nổi bật: {string.Join("; ", top1.Strengths.Take(2))}. ");
-        }
-        if (top1.Warnings.Count > 0)
-        {
-            sb.Append($"Lưu ý minh bạch: {top1.Warnings[0]}");
-        }
+        if (top1.UnverifiedSpecs.Count > 0)
+            sb.Append($"Thông số chưa xác minh: {top1.UnverifiedSpecs[0]}.");
 
         return sb.ToString().Trim();
     }

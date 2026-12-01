@@ -10,6 +10,7 @@
     int totalItems = ViewBag.TotalItems ?? Model.Count();
     int pageSize = ViewBag.PageSize ?? 12;
     int missingImageCount = ViewBag.MissingImageCount ?? 0;
+    int missingSpecsCount = ViewBag.MissingSpecsCount ?? 0;
 
     string search = ViewBag.Search as string ?? "";
     string status = ViewBag.Status as string ?? "all";
@@ -17,6 +18,7 @@
     int? categoryId = ViewBag.CategoryId as int?;
     string stockFilter = ViewBag.StockFilter as string ?? "all";
     string imageFilter = ViewBag.ImageFilter as string ?? "all";
+    string specsFilter = ViewBag.SpecsFilter as string ?? "all";
     string sort = ViewBag.Sort as string ?? "id-asc";
 }
 
@@ -240,6 +242,14 @@
             </select>
         </div>
 
+        <!-- Lọc Thiếu thông số quan trọng (Smart Advisor Knowledge Base) -->
+        <div style="width: 195px;">
+            <select name="specsFilter" class="form-select form-select-sm">
+                <option value="all" selected="@(specsFilter == "all")">Tất cả thông số</option>
+                <option value="missing" selected="@(specsFilter == "missing")">Thiếu thông số (@missingSpecsCount)</option>
+            </select>
+        </div>
+
         <!-- Lọc Tồn kho -->
         <div style="width: 145px;">
             <select name="stockFilter" class="form-select form-select-sm">
@@ -296,7 +306,7 @@
             </ul>
         </div>
 
-        @if (!string.IsNullOrWhiteSpace(search) || status != "all" || brandId.HasValue || categoryId.HasValue || stockFilter != "all" || imageFilter != "all" || sort != "id-asc")
+        @if (!string.IsNullOrWhiteSpace(search) || status != "all" || brandId.HasValue || categoryId.HasValue || stockFilter != "all" || imageFilter != "all" || specsFilter != "all" || sort != "id-asc")
         {
             <a asp-action="Index" class="btn btn-sm btn-outline-secondary" title="Đặt lại bộ lọc">
                 <i class="bi bi-arrow-counterclockwise"></i> Đặt lại
@@ -344,6 +354,19 @@
                                             <div class="text-muted small">
                                                 @(string.IsNullOrWhiteSpace(product.BaoHanh) ? "Bảo hành: Tiêu chuẩn" : $"BH: {product.BaoHanh}")
                                             </div>
+                                            @{
+                                                var parsedKb = EMua.Services.AI.ProductSpecParser.Parse(
+                                                    product.TenSanPham,
+                                                    product.MaDanhMucNavigation?.TenDanhMuc,
+                                                    product.ThongSoKyThuat,
+                                                    product.MoTa);
+                                            }
+                                            @if (parsedKb.MissingSpecs.Count > 0)
+                                            {
+                                                <div class="text-warning-emphasis mt-1" style="font-size: 11px;">
+                                                    <i class="bi bi-info-circle me-1"></i>Dữ liệu thông số @parsedKb.DataCompletenessPercent.ToString("0")% — Thiếu: @string.Join(", ", parsedKb.MissingSpecs.Take(3))@(parsedKb.MissingSpecs.Count > 3 ? $" (+{parsedKb.MissingSpecs.Count - 3})" : "")
+                                                </div>
+                                            }
                                         </div>
                                     </div>
                                 </td>
@@ -440,6 +463,7 @@
                                    asp-route-categoryId="@categoryId"
                                    asp-route-stockFilter="@stockFilter"
                                    asp-route-imageFilter="@imageFilter"
+                                   asp-route-specsFilter="@specsFilter"
                                    asp-route-sort="@sort">
                                     <i class="bi bi-chevron-left"></i>
                                 </a>
@@ -458,6 +482,7 @@
                                            asp-route-categoryId="@categoryId"
                                            asp-route-stockFilter="@stockFilter"
                                            asp-route-imageFilter="@imageFilter"
+                                           asp-route-specsFilter="@specsFilter"
                                            asp-route-sort="@sort">@p</a>
                                     </li>
                                 }
@@ -476,6 +501,7 @@
                                    asp-route-categoryId="@categoryId"
                                    asp-route-stockFilter="@stockFilter"
                                    asp-route-imageFilter="@imageFilter"
+                                   asp-route-specsFilter="@specsFilter"
                                    asp-route-sort="@sort">
                                     <i class="bi bi-chevron-right"></i>
                                 </a>

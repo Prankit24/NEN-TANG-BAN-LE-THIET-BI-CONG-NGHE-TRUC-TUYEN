@@ -73,16 +73,36 @@ public class ShoppingProfileParser
                 var parsedAi = TryDeserializeAndValidateJson(rawJson, sanitizedQuery, _aiOrchestrator.LastUsedProvider);
                 if (parsedAi != null)
                 {
-                    // Bổ sung ngân sách rule-based nếu AI bỏ sót đơn vị hoặc ngược lại
-                    if (!parsedAi.MinBudget.HasValue && !parsedAi.MaxBudget.HasValue)
+                    // Bảo toàn phân tích ngân sách gốc và đa thương hiệu từ rule-based nếu AI bị sót
+                    if (!parsedAi.OriginalMaxBudget.HasValue && !parsedAi.MinBudget.HasValue)
                     {
                         parsedAi.MinBudget = fallbackProfile.MinBudget;
+                        parsedAi.TargetBudget = fallbackProfile.TargetBudget;
+                        parsedAi.OriginalMaxBudget = fallbackProfile.OriginalMaxBudget;
                         parsedAi.MaxBudget = fallbackProfile.MaxBudget;
+                        parsedAi.FlexibleMaxBudget = fallbackProfile.FlexibleMaxBudget;
                     }
-                    if (parsedAi.ProductCategory == "All" && fallbackProfile.ProductCategory != "All")
+                    else if (fallbackProfile.OriginalMaxBudget.HasValue && parsedAi.OriginalMaxBudget.HasValue &&
+                             parsedAi.OriginalMaxBudget > fallbackProfile.OriginalMaxBudget * 1.05m)
                     {
-                        parsedAi.ProductCategory = fallbackProfile.ProductCategory;
+                        // Chống AI tự ý phình ngân sách gốc
+                        parsedAi.OriginalMaxBudget = fallbackProfile.OriginalMaxBudget;
+                        parsedAi.MaxBudget = fallbackProfile.OriginalMaxBudget;
+                        parsedAi.TargetBudget = fallbackProfile.TargetBudget;
+                        parsedAi.FlexibleMaxBudget = fallbackProfile.FlexibleMaxBudget;
                     }
+
+                    if (parsedAi.ProductCategory == "All" && fallbackProfile.ProductCategory != "All")
+                        parsedAi.ProductCategory = fallbackProfile.ProductCategory;
+
+                    if (parsedAi.PreferredBrands.Count < fallbackProfile.PreferredBrands.Count)
+                    {
+                        parsedAi.PreferredBrands = fallbackProfile.PreferredBrands;
+                        parsedAi.BrandConstraintMode = fallbackProfile.BrandConstraintMode;
+                    }
+
+                    // Tái dựng danh sách MandatoryConstraints & SoftPreferences chuẩn hóa từ profile + câu gốc
+                    EntityExtractor.BuildConstraintsAndPreferences(sanitizedQuery.ToLowerInvariant(), parsedAi);
                     profile = parsedAi;
                 }
             }
@@ -132,7 +152,13 @@ public class ShoppingProfileParser
 
             p.ProductCategory = NormalizeEnum(GetString(root, "productCategory"), ValidCategories, "All");
             p.MinBudget = NormalizeBudget(GetDecimal(root, "minBudget"));
-            p.MaxBudget = NormalizeBudget(GetDecimal(root, "maxBudget"));
+            var rawMax = NormalizeBudget(GetDecimal(root, "maxBudget"));
+            var rawTarget = NormalizeBudget(GetDecimal(root, "targetBudget"));
+            p.TargetBudget = rawTarget ?? rawMax;
+            p.OriginalMaxBudget = rawMax ?? rawTarget;
+            p.MaxBudget = p.OriginalMaxBudget;
+            p.FlexibleMaxBudget = p.OriginalMaxBudget.HasValue ? Math.Round(p.OriginalMaxBudget.Value * 1.15m, 0) : null;
+
             if (p.MinBudget.HasValue && p.MaxBudget.HasValue && p.MinBudget > p.MaxBudget)
                 (p.MinBudget, p.MaxBudget) = (p.MaxBudget, p.MinBudget);
 
@@ -142,6 +168,9 @@ public class ShoppingProfileParser
             p.SoftwareNeeds = GetStringList(root, "softwareNeeds");
             p.GameNeeds = GetStringList(root, "gameNeeds");
             p.PreferredBrands = GetStringList(root, "preferredBrands");
+            var bMode = GetString(root, "brandConstraintMode");
+            p.BrandConstraintMode = p.PreferredBrands.Count == 0 ? "None"
+                : string.Equals(bMode, "Preferred", StringComparison.OrdinalIgnoreCase) ? "Preferred" : "Mandatory";
 
             p.PerformanceRequirement = NormalizeEnum(GetString(root, "performanceRequirement"), ValidPerf, "Medium");
             p.BatteryRequirement = NormalizeEnum(GetString(root, "batteryRequirement"), ValidBattery, "Medium");
@@ -149,9 +178,13 @@ public class ShoppingProfileParser
             p.UpgradeabilityNeed = NormalizeEnum(GetString(root, "upgradeabilityNeed"), ValidUpgrade, "NiceToHave");
 
             if (root.TryGetProperty("expectedLifespanYears", out var lifeEl) && lifeEl.ValueKind == JsonValueKind.Number && lifeEl.TryGetInt32(out var yrs))
-            {
                 p.ExpectedLifespanYears = Math.Clamp(yrs, 1, 10);
-            }
+
+            if (root.TryGetProperty("minRamGb", out var ramEl) && ramEl.ValueKind == JsonValueKind.Number && ramEl.TryGetInt32(out var rGb))
+                p.MinRamGb = Math.Clamp(rGb, 2, 128);
+
+            if (root.TryGetProperty("requiresDedicatedGpu", out var gpuEl) && gpuEl.ValueKind == JsonValueKind.True)
+                p.RequiresDedicatedGpu = true;
 
             p.MustHaveConstraints = GetStringList(root, "mustHaveConstraints");
             p.FlexiblePreferences = GetStringList(root, "flexiblePreferences");
@@ -173,7 +206,13 @@ public class ShoppingProfileParser
             profile.MinBudget = NormalizeBudget(req.MinBudget);
 
         if (req.MaxBudget.HasValue && req.MaxBudget.Value > 0)
-            profile.MaxBudget = NormalizeBudget(req.MaxBudget);
+        {
+            var normMax = NormalizeBudget(req.MaxBudget);
+            profile.MaxBudget = normMax;
+            profile.OriginalMaxBudget = normMax;
+            profile.TargetBudget ??= normMax;
+            profile.FlexibleMaxBudget = normMax.HasValue ? Math.Round(normMax.Value * 1.15m, 0) : null;
+        }
 
         if (profile.MinBudget.HasValue && profile.MaxBudget.HasValue && profile.MinBudget > profile.MaxBudget)
             (profile.MinBudget, profile.MaxBudget) = (profile.MaxBudget, profile.MinBudget);
@@ -191,7 +230,11 @@ public class ShoppingProfileParser
             profile.GameNeeds = req.GameNeeds.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(10).ToList();
 
         if (req.PreferredBrands is { Count: > 0 })
+        {
             profile.PreferredBrands = req.PreferredBrands.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(5).ToList();
+            if (profile.BrandConstraintMode == "None")
+                profile.BrandConstraintMode = "Mandatory";
+        }
 
         if (!string.IsNullOrWhiteSpace(req.PerformanceRequirement))
             profile.PerformanceRequirement = NormalizeEnum(req.PerformanceRequirement, ValidPerf, profile.PerformanceRequirement);
@@ -216,6 +259,9 @@ public class ShoppingProfileParser
                     profile.MustHaveConstraints.Add(c.Trim());
             }
         }
+
+        // Đồng bộ lại MandatoryConstraints & SoftPreferences sau khi form override
+        EntityExtractor.BuildConstraintsAndPreferences((profile.RawQuery ?? "").ToLowerInvariant(), profile);
     }
 
     private static string NormalizeEnum(string? value, HashSet<string> allowed, string defaultVal)

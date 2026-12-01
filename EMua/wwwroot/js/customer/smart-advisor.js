@@ -161,21 +161,26 @@
         alertBox.innerHTML = alertsHtml;
 
         // Profile Grid
-        const budgetText = p.minBudget && p.maxBudget
-            ? `${fmtVnd(p.minBudget)} – ${fmtVnd(p.maxBudget)}`
-            : p.maxBudget ? `Tối đa ${fmtVnd(p.maxBudget)}`
-            : p.minBudget ? `Từ ${fmtVnd(p.minBudget)}`
-            : "Chưa giới hạn";
+        const origBudget = p.originalMaxBudget || p.maxBudget;
+        const budgetText = p.minBudget && origBudget && (!p.targetBudget || p.minBudget >= p.targetBudget * 0.85)
+            ? `${fmtVnd(p.minBudget)} – ${fmtVnd(origBudget)}`
+            : origBudget
+                ? (p.targetBudget && p.flexibleMaxBudget && p.flexibleMaxBudget > origBudget
+                    ? `Mục tiêu/Tối đa ${fmtVnd(origBudget)} (linh hoạt thay thế tới ${fmtVnd(p.flexibleMaxBudget)})`
+                    : `Tối đa ${fmtVnd(origBudget)}`)
+                : p.minBudget ? `Từ ${fmtVnd(p.minBudget)}` : "Chưa giới hạn";
+
+        const brandDisplay = (p.preferredBrands && p.preferredBrands.length)
+            ? `${p.preferredBrands.join(" / ")} (${p.brandConstraintMode === "Mandatory" ? "Bắt buộc" : "Ưu tiên"})`
+            : "Mọi hãng";
 
         const items = [
             ["Danh mục", p.productCategory || "All"],
             ["Mục đích chính", p.primaryPurpose || "General"],
-            ["Ngân sách", budgetText],
-            ["Hiệu năng", p.performanceRequirement || "Medium"],
-            ["Pin / Di động", `${p.batteryRequirement || "Medium"} / ${p.weightRequirement || "Any"}`],
-            ["Nâng cấp", p.upgradeabilityNeed || "NiceToHave"],
-            ["Thương hiệu ưu tiên", (p.preferredBrands && p.preferredBrands.length) ? p.preferredBrands.join(", ") : "Mọi hãng"],
-            ["Phần mềm / Game", ([...(p.softwareNeeds || []), ...(p.gameNeeds || [])].join(", ")) || "Phổ thông"]
+            ["Ngân sách gốc", budgetText],
+            ["Thương hiệu", brandDisplay],
+            ["Điều kiện bắt buộc", (p.mustHaveConstraints && p.mustHaveConstraints.length) ? p.mustHaveConstraints.join("; ") : "Theo danh mục & ngân sách"],
+            ["Ưu tiên mềm", (p.flexiblePreferences && p.flexiblePreferences.length) ? p.flexiblePreferences.join("; ") : "Cân đối tổng thể"]
         ];
         profileGrid.innerHTML = items.map(([k, v]) =>
             `<div class="sa-profile-item"><small>${esc(k)}</small><strong>${esc(v)}</strong></div>`
@@ -206,22 +211,25 @@
         metaTiming.textContent = `Nguồn tóm tắt: ${data.aiNarrationProvider} • Thời gian xử lý: ${data.elapsedMs} ms`;
         evaluatedCountText.textContent = `Đã sàng lọc & chấm điểm ${data.candidateEvaluatedCount} ứng viên hợp lệ`;
 
-        // Top Products
-        if (data.topProducts && data.topProducts.length > 0) {
-            topProductsGrid.innerHTML = data.topProducts.map((prod, idx) => renderProductCard(prod, idx, false)).join("");
+        const exactList = data.exactMatches || data.topProducts || [];
+        const altList = data.alternativeMatches || data.nearBudgetAlternatives || [];
+
+        // ExactMatches
+        if (exactList.length > 0) {
+            topProductsGrid.innerHTML = exactList.map((prod, idx) => renderProductCard(prod, idx, false)).join("");
         } else {
             topProductsGrid.innerHTML = `<div class="col-12">
                 <div class="emua-empty-state border">
-                    <div class="emua-empty-icon"><i class="bi bi-search"></i></div>
-                    <h4 class="emua-empty-title">Không có sản phẩm đạt toàn bộ điều kiện ngân sách &amp; thông số</h4>
+                    <div class="emua-empty-icon"><i class="bi bi-shield-x"></i></div>
+                    <h4 class="emua-empty-title">NoExactMatch — Không có sản phẩm đạt 100% điều kiện bắt buộc</h4>
                     <p class="emua-empty-desc">${esc(data.executiveSummary)}</p>
                 </div>
             </div>`;
         }
 
-        if (data.nearBudgetAlternatives && data.nearBudgetAlternatives.length > 0) {
+        if (altList.length > 0) {
             nearBudgetSection.classList.remove("d-none");
-            nearBudgetGrid.innerHTML = data.nearBudgetAlternatives.map((prod, idx) => renderProductCard(prod, idx, true)).join("");
+            nearBudgetGrid.innerHTML = altList.map((prod, idx) => renderProductCard(prod, idx, true)).join("");
         } else {
             nearBudgetSection.classList.add("d-none");
             nearBudgetGrid.innerHTML = "";
@@ -261,20 +269,26 @@
             <div class="sa-product-card ${!isNearFallback && prod.rank === 1 ? "is-rank-1" : ""}">
                 <div class="d-flex justify-content-between align-items-center">
                     <span class="sa-rank-badge">
-                        ${isNearFallback ? '<i class="bi bi-info-circle"></i> Tham khảo gần nhất' : `<i class="bi bi-award-fill"></i> Hạng #${prod.rank}`}
+                        ${isNearFallback ? '<i class="bi bi-exclamation-circle"></i> Phương án thay thế' : `<i class="bi bi-award-fill"></i> Đạt chuẩn #${prod.rank}`}
                     </span>
-                    <span class="sa-score-pill">${sc.totalScore.toFixed(1)}/100</span>
+                    <span class="sa-score-pill" title="${esc(prod.scoreExplanationNote || "Điểm phù hợp tiêu chí tất định")}">Điểm tiêu chí: ${sc.totalScore.toFixed(1)}/100</span>
                 </div>
 
                 <img src="${esc(prod.imageUrl || "/images/no-image.webp")}" alt="${esc(prod.productName)}"
                      class="sa-prod-thumb" onerror="this.onerror=null;this.src='/images/no-image.webp';" />
 
-                <div class="small text-muted">${esc(prod.brandName)} • ${esc(prod.categoryName)}</div>
-                <h5 class="fw-bold fs-6 mb-1">${esc(prod.productName)}</h5>
-                <div class="small text-secondary mb-2">Phiên bản gợi ý: <strong>${esc(rv.label)}</strong> (Còn ${rv.Stock ?? rv.stock} sp)</div>
+                <div class="d-flex justify-content-between align-items-center small text-muted">
+                    <span>${esc(prod.brandName)} • ${esc(prod.categoryName)}</span>
+                    <span class="badge bg-light text-dark border" title="Độ đầy đủ thông số kỹ thuật trong kho">Dữ liệu ${Math.round(prod.dataCompletenessPercent || 0)}%</span>
+                </div>
+                <h5 class="fw-bold fs-6 mb-1 mt-1">${esc(prod.productName)}</h5>
+                <div class="small text-secondary mb-2">Phiên bản: <strong>${esc(rv.label)}</strong> (Còn ${rv.Stock ?? rv.stock} sp)</div>
 
                 <div class="d-flex align-items-baseline justify-content-between mb-2">
-                    <span class="fs-5 fw-bold text-danger">${fmtVnd(rv.price)}</span>
+                    <div>
+                        <span class="fs-5 fw-bold text-danger">${fmtVnd(rv.price)}</span>
+                        ${prod.budgetExcessAmount > 0 ? `<div class="small text-danger fw-semibold"><i class="bi bi-arrow-up-right"></i> Vượt ngân sách gốc +${fmtVnd(prod.budgetExcessAmount)}</div>` : ""}
+                    </div>
                     <span class="small text-warning fw-semibold">
                         ${prod.reviewCount > 0 ? `★ ${prod.averageRating.toFixed(1)} (${prod.reviewCount} đg)` : "Chưa có đánh giá"}
                     </span>
@@ -284,9 +298,11 @@
                     ${tags.map((t) => `<span class="sa-spec-tag">${esc(t)}</span>`).join("")}
                 </div>
 
-                ${(prod.strengths || []).length ? `<div class="small mb-2"><strong class="text-success">✓ Điểm mạnh:</strong> ${esc(prod.strengths.slice(0, 2).join("; "))}</div>` : ""}
-                ${(prod.weaknesses || []).length ? `<div class="small mb-2"><strong class="text-secondary">• Điểm hạn chế:</strong> ${esc(prod.weaknesses[0])}</div>` : ""}
-                ${(prod.warnings || []).length ? `<div class="alert alert-warning py-1 px-2 small mb-2"><i class="bi bi-exclamation-triangle me-1"></i>${esc(prod.warnings[0])}</div>` : ""}
+                ${(prod.metRequirements || []).length ? `<div class="small mb-1"><strong class="text-success">✓ Đã đáp ứng:</strong> ${esc(prod.metRequirements.slice(0, 3).join("; "))}</div>` : ""}
+                ${(prod.unmetRequirements || []).length ? `<div class="alert alert-danger py-1 px-2 small mb-1"><strong>✗ Chưa đáp ứng:</strong> ${esc(prod.unmetRequirements.join("; "))}</div>` : ""}
+                ${(prod.unverifiedSpecs || []).length ? `<div class="small text-warning-emphasis mb-1"><strong>? Chưa xác minh:</strong> ${esc(prod.unverifiedSpecs.slice(0, 2).join("; "))}</div>` : ""}
+                ${(prod.strengths || []).length ? `<div class="small mb-1"><strong class="text-primary">★ Điểm mạnh:</strong> ${esc(prod.strengths.slice(0, 2).join("; "))}</div>` : ""}
+                ${(prod.considerations || []).length ? `<div class="small text-secondary mb-2"><strong>• Cần cân nhắc:</strong> ${esc(prod.considerations[0])}</div>` : ""}
 
                 <button class="btn btn-sm btn-outline-secondary w-100 mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#${collapseId}">
                     <i class="bi bi-bar-chart-line me-1"></i>Xem chi tiết chấm điểm

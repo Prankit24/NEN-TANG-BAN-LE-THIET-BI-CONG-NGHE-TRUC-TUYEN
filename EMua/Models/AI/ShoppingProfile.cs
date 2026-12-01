@@ -4,23 +4,53 @@ using System.Text.Json.Serialization;
 
 namespace EMua.Models.AI;
 
+public enum ConstraintStatus
+{
+    Satisfied,
+    Violated,
+    Unknown
+}
+
+public class ConstraintRule
+{
+    public string Type { get; set; } = string.Empty; // Category | Budget | Brand | CPU | GPU | RAM | SSD | Weight | Upgradeability | Stock | Visibility
+    public string Label { get; set; } = string.Empty;
+    public string ExpectedValue { get; set; } = string.Empty;
+    public bool IsMandatory { get; set; }
+}
+
 public class ShoppingProfile
 {
     public string ProductCategory { get; set; } = "All"; // Laptop | DienThoai | Tablet | AmThanh | Gaming | PhuKien | ManHinh | All
     public decimal? MinBudget { get; set; }
     public decimal? MaxBudget { get; set; }
+    public decimal? TargetBudget { get; set; }
+    public decimal? OriginalMaxBudget { get; set; }
+    public decimal? FlexibleMaxBudget { get; set; }
+
     public string PrimaryPurpose { get; set; } = "General"; // Office | ITStudent | Programming | Gaming | GraphicDesign | AI_Data | Photography | AudioEntertainment | General
     public string? SecondaryPurpose { get; set; }
 
     public List<string> SoftwareNeeds { get; set; } = new();
     public List<string> GameNeeds { get; set; } = new();
     public List<string> PreferredBrands { get; set; } = new();
+    public string BrandConstraintMode { get; set; } = "None"; // None | Mandatory | Preferred
 
     public string PerformanceRequirement { get; set; } = "Medium"; // Basic | Medium | High | Extreme
     public string BatteryRequirement { get; set; } = "Medium";     // Low | Medium | High
     public string WeightRequirement { get; set; } = "Any";         // Any | Light | UltraLight
     public string UpgradeabilityNeed { get; set; } = "NiceToHave"; // None | NiceToHave | Required
     public int? ExpectedLifespanYears { get; set; }
+
+    public int? MinRamGb { get; set; }
+    public int? MinSsdGb { get; set; }
+    public bool RequiresDedicatedGpu { get; set; }
+    public string? RequiredGpuKeyword { get; set; }
+    public string? RequiredCpuKeyword { get; set; }
+    public double? MaxWeightKg { get; set; }
+
+    public List<ConstraintRule> MandatoryConstraints { get; set; } = new();
+    public List<ConstraintRule> SoftPreferences { get; set; } = new();
 
     public List<string> MustHaveConstraints { get; set; } = new();
     public List<string> FlexiblePreferences { get; set; } = new();
@@ -75,6 +105,10 @@ public class ParsedProductSpecs
     public string? CameraText { get; set; }
     public string? UpgradeabilityText { get; set; }
     public bool? IsUpgradeableVerified { get; set; }
+    public int VerifiedSpecsCount { get; set; }
+    public int TotalExpectedSpecsCount { get; set; }
+    public double DataCompletenessPercent { get; set; }
+    public string DataCompletenessLabel { get; set; } = string.Empty;
     public List<string> MissingSpecs { get; set; } = new();
 }
 
@@ -127,9 +161,18 @@ public class ScoredProductResult
     public ScoreBreakdown Score { get; set; } = new();
 
     public int Rank { get; set; }
+    public double DataCompletenessPercent { get; set; }
+    public string DataCompletenessLabel { get; set; } = string.Empty;
+    public List<string> MetRequirements { get; set; } = new();
+    public List<string> UnmetRequirements { get; set; } = new();
+    public List<string> UnverifiedSpecs { get; set; } = new();
+    public decimal? BudgetExcessAmount { get; set; }
+    public string ScoreExplanationNote { get; set; } = "Điểm phù hợp được tính tất định từ trọng số tiêu chí và dữ liệu kho thực tế, không phải xác suất của AI.";
+
     public List<string> Reasons { get; set; } = new();
     public List<string> Strengths { get; set; } = new();
     public List<string> Weaknesses { get; set; } = new();
+    public List<string> Considerations { get; set; } = new();
     public List<string> Warnings { get; set; } = new();
     public bool MeetsAllHardConstraints { get; set; } = true;
 }
@@ -150,12 +193,26 @@ public class SmartAdvisorResponse
     public bool Success { get; set; } = true;
     public bool IsBlockedBySecurity { get; set; }
     public string? SecurityWarning { get; set; }
+    public string MatchStatus { get; set; } = "ExactMatch"; // ExactMatch | NoExactMatch | Blocked
 
     public ShoppingProfile Profile { get; set; } = new();
     public RecommendedConfigDto RecommendedConfig { get; set; } = new();
 
-    public List<ScoredProductResult> TopProducts { get; set; } = new();
-    public List<ScoredProductResult> NearBudgetAlternatives { get; set; } = new();
+    public List<ScoredProductResult> ExactMatches { get; set; } = new();
+    public List<ScoredProductResult> AlternativeMatches { get; set; } = new();
+
+    public List<ScoredProductResult> TopProducts
+    {
+        get => ExactMatches;
+        set => ExactMatches = value ?? new List<ScoredProductResult>();
+    }
+
+    public List<ScoredProductResult> NearBudgetAlternatives
+    {
+        get => AlternativeMatches;
+        set => AlternativeMatches = value ?? new List<ScoredProductResult>();
+    }
+
     public int CandidateEvaluatedCount { get; set; }
     public decimal? LowestCategoryPrice { get; set; }
 
