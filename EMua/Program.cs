@@ -195,6 +195,13 @@ builder.Services.AddHttpClient<GroqService>(client =>
 builder.Services.AddScoped<AIServiceOrchestrator>();
 
 builder.Services.AddScoped<RecommendationService>();
+builder.Services.AddSingleton<EntityExtractor>();
+builder.Services.AddScoped<ShoppingProfileParser>();
+builder.Services.AddScoped<RecommendationScoringEngine>();
+builder.Services.AddScoped<SmartComparisonService>();
+builder.Services.AddScoped<SmartBundleService>();
+builder.Services.AddScoped<ReviewIntelligenceService>();
+builder.Services.AddScoped<AdvisorBenchmarkService>();
 
 builder.Services.AddSingleton<IUndoDeletionManager, UndoDeletionManager>();
 builder.Services.AddSingleton<ContactSettingsService>();

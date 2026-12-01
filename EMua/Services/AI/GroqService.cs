@@ -40,7 +40,14 @@ namespace EMua.Services.AI
             _logger = logger;
         }
 
-        public async Task<string> AskAsync(string message, CancellationToken cancellationToken = default)
+        public Task<string> AskAsync(string message, CancellationToken cancellationToken = default)
+            => AskWithSystemPromptAsync(AIPrompts.StoreAssistant, message, expectJson: false, cancellationToken);
+
+        public async Task<string> AskWithSystemPromptAsync(
+            string systemPrompt,
+            string message,
+            bool expectJson = false,
+            CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(message))
                 throw new ArgumentException("Câu hỏi không được để trống.");
@@ -55,18 +62,18 @@ namespace EMua.Services.AI
                 throw new InvalidOperationException("Chưa cấu hình Groq:Model.");
 
             // System prompt dùng chung với Gemini (AIPrompts) để hai provider luôn cùng quy tắc nghiệp vụ
-            var systemPrompt = AIPrompts.StoreAssistant;
+            var effectivePrompt = string.IsNullOrWhiteSpace(systemPrompt) ? AIPrompts.StoreAssistant : systemPrompt;
 
             var requestBody = new
             {
                 model = model,
                 messages = new object[]
                 {
-                    new { role = "system", content = systemPrompt },
+                    new { role = "system", content = effectivePrompt },
                     new { role = "user", content = message }
                 },
-                max_tokens = 800,
-                temperature = 0.3
+                max_tokens = expectJson ? 900 : 800,
+                temperature = expectJson ? 0.1 : 0.3
             };
 
             _logger.LogInformation(

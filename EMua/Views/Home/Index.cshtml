@@ -58,10 +58,16 @@
                                 <h2 id="advisor-title">Chọn đúng thiết bị, dễ dàng hơn cùng AI.</h2>
                                 <p>Chia sẻ nhu cầu và ngân sách — trợ lý AI sẽ phân tích và đề xuất cấu hình tối ưu nhất cho bạn.</p>
                             </div>
-                            <button type="button" class="advisor-button" onclick="document.getElementById('aiToggleButton')?.click()" aria-label="Bắt đầu tư vấn cùng AI">
-                                <i class="bi bi-chat-dots-fill" aria-hidden="true"></i>
-                                <span>Tư vấn cùng AI</span>
-                            </button>
+                            <div class="d-flex flex-wrap gap-2">
+                                <a asp-controller="SmartAdvisor" asp-action="Index" class="advisor-button text-decoration-none" aria-label="Mở Smart Advisor chấm điểm & so sánh">
+                                    <i class="bi bi-stars" aria-hidden="true"></i>
+                                    <span>Mở Smart Advisor</span>
+                                </a>
+                                <button type="button" class="advisor-button" style="background: rgba(255,255,255,0.16); color: #fff; border: 1px solid rgba(255,255,255,0.35);" onclick="document.getElementById('aiToggleButton')?.click()" aria-label="Bắt đầu tư vấn nhanh cùng AI">
+                                    <i class="bi bi-chat-dots-fill" aria-hidden="true"></i>
+                                    <span>Chat nhanh</span>
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </section>
