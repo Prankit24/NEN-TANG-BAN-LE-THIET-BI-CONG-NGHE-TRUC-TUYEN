@@ -56,10 +56,16 @@ else
                         <div class="emua-stock out-stock"><i class="bi bi-x-circle-fill"></i> Hết hàng</div>
                     }
                     <div class="emua-product-actions">
-                        <a asp-controller="Product" asp-action="Details" asp-route-id="@item.MaSanPham"
-                           class="emua-detail-btn">Xem chi tiết</a>
                         @if (variant != null && variant.SoLuong > 0)
                         {
+                            <form asp-controller="Cart" asp-action="AddFromProduct" method="post" class="d-inline flex-grow-1">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="productId" value="@item.MaSanPham" />
+                                <input type="hidden" name="variantId" value="@variant.MaBienThe" />
+                                <input type="hidden" name="quantity" value="1" />
+                                <input type="hidden" name="buyNow" value="true" />
+                                <button type="submit" class="emua-detail-btn w-100 border-0">Mua ngay</button>
+                            </form>
                             <button type="button" class="emua-cart-btn"
                                     onclick="addProductToCart(this, @variant.MaBienThe)"
                                     aria-label="Thêm @item.TenSanPham vào giỏ hàng" title="Thêm vào giỏ hàng">
@@ -68,6 +74,8 @@ else
                         }
                         else
                         {
+                            <a asp-controller="Product" asp-action="Details" asp-route-id="@item.MaSanPham"
+                               class="emua-detail-btn">Xem chi tiết</a>
                             <button type="button" class="emua-cart-btn disabled" disabled title="Hết hàng">
                                 <i class="bi bi-cart-x"></i>
                             </button>

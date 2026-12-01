@@ -851,6 +851,11 @@
                     currentAbortController.abort();
                 }
 
+                if (!term.length) {
+                    showHistoryDropdown();
+                    return;
+                }
+
                 if (term.length < 2) {
                     hideDropdown();
                     return;
@@ -875,10 +880,84 @@
                 }, 250);
             });
 
-            // Focus lại vào ô input nếu có text thì hiển thị lại
+            const HISTORY_KEY = 'emua_search_history';
+            function getHistory() {
+                try {
+                    const raw = localStorage.getItem(HISTORY_KEY);
+                    const arr = raw ? JSON.parse(raw) : [];
+                    return Array.isArray(arr) ? arr.filter(x => typeof x === 'string' && x.trim()) : [];
+                } catch { return []; }
+            }
+            function saveHistory(term) {
+                if (!term || !term.trim()) return;
+                const clean = term.trim();
+                try {
+                    const list = getHistory().filter(x => x.toLowerCase() !== clean.toLowerCase());
+                    list.unshift(clean);
+                    localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 10)));
+                } catch { }
+            }
+            function removeHistoryItem(term) {
+                try {
+                    const list = getHistory().filter(x => x !== term);
+                    localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
+                    showHistoryDropdown();
+                } catch { }
+            }
+            function clearHistory() {
+                try { localStorage.removeItem(HISTORY_KEY); } catch { }
+                hideDropdown();
+            }
+            function showHistoryDropdown() {
+                const list = getHistory();
+                if (!list.length) { hideDropdown(); return; }
+                let html = '<div class="emua-suggestion-list">';
+                html += '<div class="px-3 py-1 d-flex justify-content-between align-items-center text-muted" style="font-size:0.75rem;background:#f8f9fa;"><span>Lịch sử tìm kiếm</span><button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none emua-clear-history" style="font-size:0.75rem;">Xóa tất cả</button></div>';
+                list.forEach(item => {
+                    html += `<div class="emua-suggestion-item d-flex align-items-center justify-content-between py-2 px-3" style="cursor:pointer;" data-history-term="${escapeHtml(item)}">
+                        <span class="d-flex align-items-center gap-2 text-truncate"><i class="bi bi-clock-history text-muted"></i><span>${escapeHtml(item)}</span></span>
+                        <button type="button" class="btn-close btn-close-sm emua-remove-history" style="font-size:0.65rem;" aria-label="Xóa" data-remove-term="${escapeHtml(item)}"></button>
+                    </div>`;
+                });
+                html += '</div>';
+                dropdown.innerHTML = html;
+                dropdown.classList.remove('d-none');
+
+                dropdown.querySelector('.emua-clear-history')?.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    clearHistory();
+                });
+                dropdown.querySelectorAll('.emua-remove-history').forEach(btn => {
+                    btn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        removeHistoryItem(btn.getAttribute('data-remove-term'));
+                    });
+                });
+                dropdown.querySelectorAll('[data-history-term]').forEach(row => {
+                    row.addEventListener('click', () => {
+                        const t = row.getAttribute('data-history-term');
+                        if (!t) return;
+                        input.value = t;
+                        saveHistory(t);
+                        const form = input.closest('form');
+                        if (form) form.submit();
+                    });
+                });
+            }
+
+            const parentForm = input.closest('form');
+            if (parentForm) {
+                parentForm.addEventListener('submit', () => {
+                    if (input.value.trim()) saveHistory(input.value.trim());
+                });
+            }
+
+            // Focus lại vào ô input: nếu trống hiển thị lịch sử, nếu có text >= 2 hiển thị lại gợi ý
             input.addEventListener('focus', function () {
                 const term = this.value.trim();
-                if (term.length >= 2 && dropdown.innerHTML.trim() !== '') {
+                if (!term.length) {
+                    showHistoryDropdown();
+                } else if (term.length >= 2 && dropdown.innerHTML.trim() !== '') {
                     dropdown.classList.remove('d-none');
                 }
             });
