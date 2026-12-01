@@ -7,9 +7,15 @@
         ?? Enumerable.Empty<EMua.Models.Database.ThuongHieu>();
     int? categoryId = ViewBag.CategoryId is int c ? c : null;
     int? brandId = ViewBag.BrandId is int b ? b : null;
+    var brandIdsList = ViewBag.BrandIds as List<int> ?? new List<int>();
+    string brandIdsStr = brandIdsList.Count > 0 ? string.Join(",", brandIdsList) : "";
+    decimal? minPrice = ViewBag.MinPrice is decimal minP ? minP : null;
+    decimal? maxPrice = ViewBag.MaxPrice is decimal maxP ? maxP : null;
     string keyword = ViewBag.Keyword as string ?? "";
     string sort = ViewBag.Sort as string ?? "newest";
     string priceRange = ViewBag.PriceRange as string ?? "";
+    string activeCategoryName = ViewBag.ActiveCategoryName as string ?? "";
+    var activeBrandNames = ViewBag.ActiveBrandNames as List<string> ?? new List<string>();
     var products = Model?.ToList() ?? new List<EMua.Models.Database.SanPham>();
     int totalItems = ViewBag.TotalItems is int ti ? ti : products.Count;
 }
@@ -23,6 +29,9 @@
             <form id="emuaProductFilter" asp-controller="Product" asp-action="Index" method="get"
                   class="emua-filter-form" role="search">
                 <input type="hidden" name="page" id="productPage" value="@(ViewBag.CurrentPage ?? 1)" />
+                <input type="hidden" name="brandIds" id="productBrandIds" value="@brandIdsStr" />
+                <input type="hidden" name="minPrice" id="productMinPrice" value="@(minPrice?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" />
+                <input type="hidden" name="maxPrice" id="productMaxPrice" value="@(maxPrice?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" />
 
                 <!-- Ô tìm kiếm bo tròn -->
                 <div class="emua-search-input">
@@ -69,6 +78,7 @@
 
                 <!-- Dropdown Sắp xếp ("Mới nhất" ở đầu) -->
                 <select id="productSort" name="sort" aria-label="Sắp xếp">
+                    <option value="relevance" selected="@(sort == "relevance")">Liên quan nhất</option>
                     <option value="" selected="@(sort == "" || sort == "newest")">Mới nhất</option>
                     <option value="popular" selected="@(sort == "popular" || sort == "featured")">Bán chạy nhất</option>
                     <option value="sale" selected="@(sort == "sale")">Khuyến mãi / Giảm giá</option>
@@ -87,6 +97,45 @@
         </div>
 
         <div id="emuaFilterStatus" class="emua-filter-status" role="status" aria-live="polite"></div>
+
+        @if (!string.IsNullOrEmpty(activeCategoryName) || activeBrandNames.Any() || minPrice.HasValue || maxPrice.HasValue || !string.IsNullOrEmpty(priceRange) || !string.IsNullOrEmpty(keyword))
+        {
+            <div id="emuaActiveFilterChips" class="d-flex flex-wrap align-items-center gap-2 mb-3">
+                <span class="text-muted small me-1">Đang lọc:</span>
+                @if (!string.IsNullOrEmpty(activeCategoryName))
+                {
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center gap-1 py-1 px-2">
+                        Danh mục: @activeCategoryName
+                        <button type="button" class="btn-close btn-close-sm ms-1" style="font-size:0.65rem;" aria-label="Xóa danh mục" data-clear-filter="category"></button>
+                    </span>
+                }
+                @if (activeBrandNames.Any())
+                {
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center gap-1 py-1 px-2">
+                        Thương hiệu: @string.Join(", ", activeBrandNames)
+                        <button type="button" class="btn-close btn-close-sm ms-1" style="font-size:0.65rem;" aria-label="Xóa thương hiệu" data-clear-filter="brand"></button>
+                    </span>
+                }
+                @if (minPrice.HasValue || maxPrice.HasValue)
+                {
+                    var priceLabel = minPrice.HasValue && maxPrice.HasValue
+                        ? $"{minPrice.Value:N0}đ – {maxPrice.Value:N0}đ"
+                        : maxPrice.HasValue ? $"Dưới {maxPrice.Value:N0}đ" : $"Từ {minPrice!.Value:N0}đ";
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center gap-1 py-1 px-2">
+                        Giá: @priceLabel
+                        <button type="button" class="btn-close btn-close-sm ms-1" style="font-size:0.65rem;" aria-label="Xóa khoảng giá" data-clear-filter="price"></button>
+                    </span>
+                }
+                @if (!string.IsNullOrEmpty(keyword))
+                {
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle d-inline-flex align-items-center gap-1 py-1 px-2">
+                        Từ khóa: "@keyword"
+                        <button type="button" class="btn-close btn-close-sm ms-1" style="font-size:0.65rem;" aria-label="Xóa từ khóa" data-clear-filter="keyword"></button>
+                    </span>
+                }
+                <a href="@Url.Action("Index", "Product")" class="btn btn-link btn-sm text-decoration-none text-danger p-0 ms-1">Xóa tất cả</a>
+            </div>
+        }
 
         <!-- LƯỚI SẢN PHẨM AJAX RESULT -->
         <div id="emuaProductResults" aria-busy="false">

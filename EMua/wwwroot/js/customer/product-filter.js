@@ -8,7 +8,10 @@
     const keyword = document.getElementById("productKeyword");
     const category = document.getElementById("productCategory");
     const brand = document.getElementById("productBrand");
+    const brandIdsInput = document.getElementById("productBrandIds");
     const price = document.getElementById("productPrice");
+    const minPriceInput = document.getElementById("productMinPrice");
+    const maxPriceInput = document.getElementById("productMaxPrice");
     const sort = document.getElementById("productSort");
     const pageInput = document.getElementById("productPage");
 
@@ -23,7 +26,10 @@
             keyword: keyword?.value?.trim(),
             categoryId: category?.value,
             brandId: brand?.value,
+            brandIds: !brand?.value ? brandIdsInput?.value : "",
             priceRange: price?.value,
+            minPrice: !price?.value ? minPriceInput?.value : "",
+            maxPrice: !price?.value ? maxPriceInput?.value : "",
             sort: sort?.value
         };
         for (const [key, value] of Object.entries(params)) {
@@ -34,6 +40,24 @@
         }
         return url;
     }
+
+    document.querySelectorAll("[data-clear-filter]").forEach(btn => {
+        btn.addEventListener("click", () => {
+            const target = btn.getAttribute("data-clear-filter");
+            if (target === "category" && category) category.value = "";
+            if (target === "brand") {
+                if (brand) brand.value = "";
+                if (brandIdsInput) brandIdsInput.value = "";
+            }
+            if (target === "price") {
+                if (price) price.value = "";
+                if (minPriceInput) minPriceInput.value = "";
+                if (maxPriceInput) maxPriceInput.value = "";
+            }
+            if (target === "keyword" && keyword) keyword.value = "";
+            window.location.href = urlFromFilters().toString();
+        });
+    });
 
     function setLoading(loading) {
         results.classList.toggle("emua-results-loading", loading);
