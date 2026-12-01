@@ -227,30 +227,28 @@ namespace EMua.Controllers
             if (!maxPrice.HasValue && parsedQuery?.MaxPrice.HasValue == true)
                 maxPrice = parsedQuery.MaxPrice;
 
-            // Lọc theo khoảng giá linh hoạt
+            // Lọc theo giá bán thực tế của biến thể hiển thị (giá thấp nhất còn hàng, fallback GiaGoc)
             if (!string.IsNullOrWhiteSpace(priceRange))
             {
                 switch (priceRange.ToLowerInvariant())
                 {
                     case "under-5m":
                         query = query.Where(x =>
-                            x.BienTheSanPhams.Any(v => v.SoLuong > 0 && v.Gia < 5000000) ||
-                            (x.GiaGoc.HasValue && x.GiaGoc.Value < 5000000));
+                            (x.BienTheSanPhams.Where(v => v.SoLuong > 0 && v.Gia > 0).Select(v => (decimal?)v.Gia).Min() ?? x.GiaGoc ?? 0) < 5000000);
                         break;
                     case "5m-15m":
                         query = query.Where(x =>
-                            x.BienTheSanPhams.Any(v => v.SoLuong > 0 && v.Gia >= 5000000 && v.Gia <= 15000000) ||
-                            (x.GiaGoc.HasValue && x.GiaGoc.Value >= 5000000 && x.GiaGoc.Value <= 15000000));
+                            (x.BienTheSanPhams.Where(v => v.SoLuong > 0 && v.Gia > 0).Select(v => (decimal?)v.Gia).Min() ?? x.GiaGoc ?? 0) >= 5000000 &&
+                            (x.BienTheSanPhams.Where(v => v.SoLuong > 0 && v.Gia > 0).Select(v => (decimal?)v.Gia).Min() ?? x.GiaGoc ?? 0) <= 15000000);
                         break;
                     case "15m-30m":
                         query = query.Where(x =>
-                            x.BienTheSanPhams.Any(v => v.SoLuong > 0 && v.Gia > 15000000 && v.Gia <= 30000000) ||
-                            (x.GiaGoc.HasValue && x.GiaGoc.Value > 15000000 && x.GiaGoc.Value <= 30000000));
+                            (x.BienTheSanPhams.Where(v => v.SoLuong > 0 && v.Gia > 0).Select(v => (decimal?)v.Gia).Min() ?? x.GiaGoc ?? 0) > 15000000 &&
+                            (x.BienTheSanPhams.Where(v => v.SoLuong > 0 && v.Gia > 0).Select(v => (decimal?)v.Gia).Min() ?? x.GiaGoc ?? 0) <= 30000000);
                         break;
                     case "over-30m":
                         query = query.Where(x =>
-                            x.BienTheSanPhams.Any(v => v.SoLuong > 0 && v.Gia > 30000000) ||
-                            (x.GiaGoc.HasValue && x.GiaGoc.Value > 30000000));
+                            (x.BienTheSanPhams.Where(v => v.SoLuong > 0 && v.Gia > 0).Select(v => (decimal?)v.Gia).Min() ?? x.GiaGoc ?? 0) > 30000000);
                         break;
                 }
             }
@@ -259,14 +257,12 @@ namespace EMua.Controllers
                 if (minPrice.HasValue && minPrice.Value > 0)
                 {
                     query = query.Where(x =>
-                        x.BienTheSanPhams.Any(v => v.SoLuong > 0 && v.Gia >= minPrice.Value) ||
-                        (x.GiaGoc.HasValue && x.GiaGoc.Value >= minPrice.Value));
+                        (x.BienTheSanPhams.Where(v => v.SoLuong > 0 && v.Gia > 0).Select(v => (decimal?)v.Gia).Min() ?? x.GiaGoc ?? 0) >= minPrice.Value);
                 }
                 if (maxPrice.HasValue && maxPrice.Value > 0)
                 {
                     query = query.Where(x =>
-                        x.BienTheSanPhams.Any(v => v.SoLuong > 0 && v.Gia <= maxPrice.Value) ||
-                        (x.GiaGoc.HasValue && x.GiaGoc.Value <= maxPrice.Value));
+                        (x.BienTheSanPhams.Where(v => v.SoLuong > 0 && v.Gia > 0).Select(v => (decimal?)v.Gia).Min() ?? x.GiaGoc ?? 0) <= maxPrice.Value);
                 }
             }
 
