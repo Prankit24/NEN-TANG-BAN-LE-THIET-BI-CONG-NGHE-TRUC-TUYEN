@@ -66,19 +66,27 @@ public sealed class SmtpEmailSender : IAppEmailSender
             );
         }
 
-        // 3. Tạo nội dung email
+        // 3. Tạo nội dung email chuẩn multipart/alternative (Plain Text + HTML)
         var message = new MimeMessage();
+        var senderAddress = username.Contains('@') ? username : from;
 
-        message.From.Add(
-            new MailboxAddress("EMUA", from));
-
-        message.To.Add(
-            MailboxAddress.Parse(to));
-
+        message.From.Add(new MailboxAddress("EMUA", senderAddress));
+        message.ReplyTo.Add(new MailboxAddress("EMUA", senderAddress));
+        message.To.Add(MailboxAddress.Parse(to));
         message.Subject = subject;
+        message.Date = DateTimeOffset.UtcNow;
+        message.MessageId = MimeKit.Utils.MimeUtils.GenerateMessageId(
+            senderAddress.Contains('@') ? senderAddress.Split('@')[1] : "emua.id.vn");
+
+        var plainText = System.Text.RegularExpressions.Regex.Replace(
+            System.Net.WebUtility.HtmlDecode(
+                System.Text.RegularExpressions.Regex.Replace(htmlBody ?? string.Empty, "<(style|script)[^>]*>.*?</\\1>", "", System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.IgnoreCase)),
+            "<[^>]+>", " ");
+        plainText = System.Text.RegularExpressions.Regex.Replace(plainText, @"[ \t\r\n]+", " ").Trim();
 
         message.Body = new BodyBuilder
         {
+            TextBody = plainText,
             HtmlBody = htmlBody
         }.ToMessageBody();
 

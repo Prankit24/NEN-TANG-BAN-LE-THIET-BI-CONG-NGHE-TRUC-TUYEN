@@ -430,7 +430,7 @@ namespace EMua.Controllers
             }
 
             // Cập nhật lại ConversationContext & Session ngữ cảnh
-            if (activeTurnProfile != null)
+            if (activeTurnProfile != null && chatState?.Context != null)
             {
                 chatState.Context.ActiveProfile = activeTurnProfile;
                 chatState.Context.ConfirmedConstraints = activeTurnProfile.MandatoryConstraints.Select(c => $"{c.Label}: {c.ExpectedValue}").ToList();
@@ -440,7 +440,7 @@ namespace EMua.Controllers
                 chatState.Context.FocusedProductId = recommendedProducts.FirstOrDefault()?.Id;
             }
 
-            if ((recommendedProducts.Any() || activeTurnProfile != null) && !isFollowUp)
+            if (chatState != null && (recommendedProducts.Any() || activeTurnProfile != null) && !isFollowUp)
             {
                 chatState.LastProductId = verifiedProducts.FirstOrDefault()?.id ?? recommendedProducts.FirstOrDefault()?.Id;
                 chatState.LastProducts = recommendedProducts;
@@ -454,7 +454,7 @@ namespace EMua.Controllers
                 }
                 catch { }
             }
-            else if (isFollowUp && verifiedProducts.Any())
+            else if (chatState != null && isFollowUp && verifiedProducts.Any())
             {
                 chatState.LastProductId = verifiedProducts.First().id;
                 chatState.LastUpdatedAt = DateTimeOffset.UtcNow;

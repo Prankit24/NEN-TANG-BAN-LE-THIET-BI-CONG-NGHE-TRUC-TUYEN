@@ -125,11 +125,19 @@ public class SystemController : Controller
             return RedirectToAction(nameof(Index), null, "contactSettingsCard");
         }
 
-        model.Hotline = model.Hotline?.Trim() ?? string.Empty;
-        model.ZaloUrl = model.ZaloUrl?.Trim() ?? string.Empty;
-        model.MessengerUrl = model.MessengerUrl?.Trim() ?? string.Empty;
-        contactService.Save(model);
-        TempData["SuccessMessage"] = "Đã lưu cấu hình liên hệ nhanh (Hotline, Zalo, Messenger).";
+        try
+        {
+            model.Hotline = model.Hotline?.Trim() ?? string.Empty;
+            model.ZaloUrl = model.ZaloUrl?.Trim() ?? string.Empty;
+            model.MessengerUrl = model.MessengerUrl?.Trim() ?? string.Empty;
+            contactService.Save(model);
+            TempData["SuccessMessage"] = "Đã lưu cấu hình liên hệ nhanh (Hotline, Zalo, Messenger).";
+        }
+        catch (Exception ex)
+        {
+            HttpContext.RequestServices.GetService<ILogger<SystemController>>()?.LogError(ex, "Lỗi khi lưu cấu hình liên hệ nhanh.");
+            TempData["ErrorMessage"] = "Không thể lưu cấu hình liên hệ. Vui lòng kiểm tra quyền ghi App_Data và thử lại.";
+        }
         return RedirectToAction(nameof(Index), null, "contactSettingsCard");
     }
 
@@ -154,8 +162,16 @@ public class SystemController : Controller
             return RedirectToAction(nameof(Index), null, "homeLayoutCard");
         }
 
-        var result = layoutService.Save(sections);
-        TempData[result.Success ? "SuccessMessage" : "ErrorMessage"] = result.Message;
+        try
+        {
+            var result = layoutService.Save(sections);
+            TempData[result.Success ? "SuccessMessage" : "ErrorMessage"] = result.Message;
+        }
+        catch (Exception ex)
+        {
+            HttpContext.RequestServices.GetService<ILogger<SystemController>>()?.LogError(ex, "Lỗi khi lưu bố cục trang chủ.");
+            TempData["ErrorMessage"] = "Không thể lưu bố cục trang chủ. Vui lòng kiểm tra quyền ghi App_Data và thử lại.";
+        }
         return RedirectToAction(nameof(Index), null, "homeLayoutCard");
     }
 
@@ -163,8 +179,16 @@ public class SystemController : Controller
     [ValidateAntiForgeryToken]
     public IActionResult ResetHomeLayout([FromServices] EMua.Services.HomeLayoutSettingsService layoutService)
     {
-        layoutService.ResetToDefault();
-        TempData["SuccessMessage"] = "Đã khôi phục bố cục trang chủ về mặc định.";
+        try
+        {
+            layoutService.ResetToDefault();
+            TempData["SuccessMessage"] = "Đã khôi phục bố cục trang chủ về mặc định.";
+        }
+        catch (Exception ex)
+        {
+            HttpContext.RequestServices.GetService<ILogger<SystemController>>()?.LogError(ex, "Lỗi khi khôi phục bố cục trang chủ.");
+            TempData["ErrorMessage"] = "Không thể khôi phục bố cục trang chủ. Vui lòng thử lại.";
+        }
         return RedirectToAction(nameof(Index), null, "homeLayoutCard");
     }
 }

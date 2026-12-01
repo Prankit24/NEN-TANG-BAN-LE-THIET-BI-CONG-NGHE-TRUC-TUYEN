@@ -13,11 +13,12 @@ public sealed class OrderWorkflowService
 {
 	private readonly EMuaDbContext _db;
 	private readonly ILogger<OrderWorkflowService> _logger;
+	private readonly IOrderEmailQueue? _emailQueue;
 	private static readonly string[] StaffRoles = { "Admin", "Quản trị viên", "QuanTriVien", "NhanVien", "Nhân viên" };
 	private static readonly string[] UnpaidStates = { "Chưa thanh toán", "Chờ thanh toán", "Chờ xác nhận" };
 
-	public OrderWorkflowService(EMuaDbContext db, ILogger<OrderWorkflowService> logger)
-	{ _db = db; _logger = logger; }
+	public OrderWorkflowService(EMuaDbContext db, ILogger<OrderWorkflowService> logger, IOrderEmailQueue? emailQueue = null)
+	{ _db = db; _logger = logger; _emailQueue = emailQueue; }
 
 	public static string? EditBlockedReason(DonHang order)
 	{
@@ -82,6 +83,7 @@ public sealed class OrderWorkflowService
 				if (!result.Success) { await tx.RollbackAsync(); _db.ChangeTracker.Clear(); return result; }
 				await _db.SaveChangesAsync();
 				await tx.CommitAsync();
+				EnqueueStatusEmail(orderId, result.Status);
 				return result;
 			});
 		}
@@ -92,6 +94,21 @@ public sealed class OrderWorkflowService
 			_db.ChangeTracker.Clear();
 			return new(false, "Chưa xác định được kết quả cập nhật. Vui lòng tải lại đơn để kiểm tra trước khi thử lại.", Uncertain: true);
 		}
+	}
+
+	private void EnqueueStatusEmail(int orderId, string? status)
+	{
+		if (_emailQueue == null || string.IsNullOrWhiteSpace(status)) return;
+		var evt = status switch
+		{
+			var s when s == OrderRules.Processing => "ORDER_CONFIRMED",
+			var s when s == OrderRules.Shipping => "ORDER_SHIPPING",
+			var s when s == OrderRules.Completed => "ORDER_DELIVERED",
+			var s when s == OrderRules.Cancelled => "ORDER_CANCELLED",
+			var s when s == OrderRules.Returning || s == OrderRules.ReturnReceived || s == OrderRules.Refunded => "RETURN_UPDATED",
+			_ => null
+		};
+		if (evt != null) _emailQueue.Enqueue(orderId, evt);
 	}
 
 	private void Log(DonHang order, string status, string description, int userId, string? image = null)
@@ -227,6 +244,7 @@ public sealed class OrderWorkflowService
 			return new(false, "Mã giao dịch đã được đối soát cho đơn khác. Không dùng lại một khoản tiền cho hai đơn.");
 		var cancelled = OrderRules.Normalize(order.TrangThaiDonHang) == OrderRules.Cancelled;
 		p.TrangThai = cancelled ? OrderRules.RefundPending : OrderRules.Paid;
+		if (!cancelled) _emailQueue?.Enqueue(order.MaDonHang, "PAYMENT_SUCCESS");
 		p.MaGiaoDich = reference; p.NgayThanhToan = OrderRules.VietnamNow();
 		if (!cancelled) order.TrangThaiDonHang = OrderRules.Pending;
 		if (order.HoaDon != null) order.HoaDon.TrangThaiHoaDon = p.TrangThai;

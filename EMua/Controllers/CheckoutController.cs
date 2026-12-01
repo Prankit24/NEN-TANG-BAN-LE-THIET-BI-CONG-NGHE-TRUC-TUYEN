@@ -461,6 +461,8 @@ public class CheckoutController : Controller
                 return order.MaDonHang;
             });
 
+            HttpContext.RequestServices.GetService<IOrderEmailQueue>()?.Enqueue(orderId, "ORDER_CREATED");
+
             // Trích xuất sẵn dữ liệu nguyên thủy trước khi chạy bất đồng bộ để tránh ObjectDisposedException
             var paymentDisplay = method == "COD" ? "Thanh toán khi nhận hàng (COD)"
                 : method == "WEB3" ? "Ví Web3 (Crypto)"

@@ -115,6 +115,9 @@ builder.Services.AddDataProtection()
 // ============================================================
 
 builder.Services.AddScoped<IAppEmailSender, SmtpEmailSender>();
+builder.Services.AddSingleton<OrderEmailQueue>();
+builder.Services.AddSingleton<IOrderEmailQueue>(sp => sp.GetRequiredService<OrderEmailQueue>());
+builder.Services.AddHostedService<OrderEmailBackgroundService>();
 
 builder.Services.AddScoped<EmailVerificationService>();
 builder.Services.AddScoped<ISupplierQuotationService, SupplierQuotationService>();
@@ -332,7 +335,8 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders =
         ForwardedHeaders.XForwardedFor |
-        ForwardedHeaders.XForwardedProto;
+        ForwardedHeaders.XForwardedProto |
+        ForwardedHeaders.XForwardedHost;
 
     options.KnownNetworks.Clear();
 
