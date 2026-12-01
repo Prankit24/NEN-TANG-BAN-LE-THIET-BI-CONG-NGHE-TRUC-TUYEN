@@ -76,7 +76,7 @@ public sealed class ChatSession
                 SenderName = senderName,
                 Message = message,
                 IsStaff = isStaff,
-                Time = DateTime.Now.ToString("HH:mm")
+                Time = EMua.Helpers.TimeZoneHelper.NowVietnam().ToString("HH:mm")
             });
         }
     }
