@@ -740,17 +740,36 @@
 
             let debounceTimer = null;
             let currentAbortController = null;
+            let activeIndex = -1;
 
             function hideDropdown() {
                 dropdown.classList.add('d-none');
                 dropdown.innerHTML = '';
+                activeIndex = -1;
             }
 
-            function showDropdown(items, term) {
-                if (!items || !items.length) {
+            function updateActiveItem(items) {
+                items.forEach((el, idx) => {
+                    el.classList.toggle('active', idx === activeIndex);
+                    if (idx === activeIndex) {
+                        el.style.backgroundColor = '#f0f4ff';
+                        el.scrollIntoView({ block: 'nearest' });
+                    } else {
+                        el.style.backgroundColor = '';
+                    }
+                });
+            }
+
+            function showDropdown(data, term) {
+                activeIndex = -1;
+                const categories = Array.isArray(data) ? [] : (data?.categories || []);
+                const brands = Array.isArray(data) ? [] : (data?.brands || []);
+                const products = Array.isArray(data) ? data : (data?.products || []);
+
+                if (!categories.length && !brands.length && !products.length) {
                     dropdown.innerHTML = `
                         <div class="emua-suggestion-empty">
-                            <i class="bi bi-search me-2"></i>Không tìm thấy sản phẩm nào khớp với "<strong>${escapeHtml(term)}</strong>"
+                            <i class="bi bi-search me-2"></i>Không tìm thấy kết quả nào khớp với "<strong>${escapeHtml(term)}</strong>"
                         </div>
                     `;
                     dropdown.classList.remove('d-none');
@@ -758,18 +777,37 @@
                 }
 
                 let html = '<div class="emua-suggestion-list">';
-                items.forEach(item => {
-                    const highlightedName = highlightMatch(item.tenSanPham, term);
-                    html += `
-                        <a href="${item.url}" class="emua-suggestion-item">
-                            <img src="${item.hinhAnh}" alt="${escapeHtml(item.tenSanPham)}" class="emua-suggestion-thumb" onerror="this.onerror=null;this.src='/images/no-image.png';" />
-                            <div class="emua-suggestion-info">
-                                <div class="emua-suggestion-title">${highlightedName}</div>
-                                <div class="emua-suggestion-price">${item.giaFormat}</div>
-                            </div>
-                        </a>
-                    `;
-                });
+
+                if (categories.length) {
+                    html += '<div class="px-3 py-1 text-uppercase text-muted fw-semibold" style="font-size:0.72rem;background:#f8f9fa;">Danh mục</div>';
+                    categories.forEach(c => {
+                        html += `<a href="${escapeHtml(c.url)}" class="emua-suggestion-item py-2"><i class="bi bi-grid me-2 text-primary"></i><div class="emua-suggestion-info"><div class="emua-suggestion-title">${escapeHtml(c.name)}</div></div></a>`;
+                    });
+                }
+
+                if (brands.length) {
+                    html += '<div class="px-3 py-1 text-uppercase text-muted fw-semibold" style="font-size:0.72rem;background:#f8f9fa;">Thương hiệu</div>';
+                    brands.forEach(b => {
+                        html += `<a href="${escapeHtml(b.url)}" class="emua-suggestion-item py-2"><i class="bi bi-award me-2 text-primary"></i><div class="emua-suggestion-info"><div class="emua-suggestion-title">${escapeHtml(b.name)}</div></div></a>`;
+                    });
+                }
+
+                if (products.length) {
+                    html += '<div class="px-3 py-1 text-uppercase text-muted fw-semibold" style="font-size:0.72rem;background:#f8f9fa;">Sản phẩm</div>';
+                    products.forEach(item => {
+                        const highlightedName = highlightMatch(item.tenSanPham, term);
+                        html += `
+                            <a href="${escapeHtml(item.url)}" class="emua-suggestion-item">
+                                <img src="${escapeHtml(item.hinhAnh)}" alt="${escapeHtml(item.tenSanPham)}" class="emua-suggestion-thumb" onerror="this.onerror=null;this.src='/images/no-image.png';" />
+                                <div class="emua-suggestion-info">
+                                    <div class="emua-suggestion-title">${highlightedName}</div>
+                                    <div class="emua-suggestion-price">${escapeHtml(item.giaFormat)}</div>
+                                </div>
+                            </a>
+                        `;
+                    });
+                }
+
                 html += `
                     <div class="emua-suggestion-footer">
                         <button type="button" class="emua-suggestion-all-btn" onclick="this.closest('form, .emua-search-container').querySelector('form').submit()">
@@ -782,6 +820,27 @@
                 dropdown.innerHTML = html;
                 dropdown.classList.remove('d-none');
             }
+
+            input.addEventListener('keydown', function (e) {
+                if (dropdown.classList.contains('d-none')) return;
+                const items = Array.from(dropdown.querySelectorAll('.emua-suggestion-item'));
+                if (!items.length) return;
+
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    activeIndex = (activeIndex + 1) % items.length;
+                    updateActiveItem(items);
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    activeIndex = (activeIndex - 1 + items.length) % items.length;
+                    updateActiveItem(items);
+                } else if (e.key === 'Enter' && activeIndex >= 0 && items[activeIndex]) {
+                    e.preventDefault();
+                    window.location.href = items[activeIndex].getAttribute('href');
+                } else if (e.key === 'Escape') {
+                    hideDropdown();
+                }
+            });
 
             // Lắng nghe sự kiện input với debounce 250ms
             input.addEventListener('input', function () {

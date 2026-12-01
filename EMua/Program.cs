@@ -202,6 +202,8 @@ builder.Services.AddScoped<SmartComparisonService>();
 builder.Services.AddScoped<SmartBundleService>();
 builder.Services.AddScoped<ReviewIntelligenceService>();
 builder.Services.AddScoped<AdvisorBenchmarkService>();
+builder.Services.AddScoped<SearchQueryParser>();
+builder.Services.AddScoped<SearchBenchmarkService>();
 
 builder.Services.AddSingleton<IUndoDeletionManager, UndoDeletionManager>();
 builder.Services.AddSingleton<ContactSettingsService>();

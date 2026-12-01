@@ -11,6 +11,7 @@ using EMua.Data;
 using EMua.Helpers;
 using EMua.Models.Database;
 using EMua.Services;
+using EMua.Services.AI;
 using EMua.ViewModels;
 
 namespace EMua.Controllers
@@ -19,14 +20,16 @@ namespace EMua.Controllers
     {
         private readonly EMuaDbContext _db;
         private readonly IMemoryCache _cache;
+        private readonly SearchQueryParser _searchParser;
 
         public const string CategoriesCacheKey = AppCacheKeys.Categories;
         public const string BrandsCacheKey = AppCacheKeys.Brands;
 
-        public ProductController(EMuaDbContext db, IMemoryCache cache)
+        public ProductController(EMuaDbContext db, IMemoryCache cache, SearchQueryParser searchParser)
         {
             _db = db;
             _cache = cache;
+            _searchParser = searchParser;
         }
 
         // =====================================================
@@ -105,6 +108,7 @@ namespace EMua.Controllers
             string? keyword,
             string? sort,
             int? categoryId,
+            string? brandIds,
             string? priceRange,
             decimal? minPrice,
             decimal? maxPrice,
@@ -134,14 +138,14 @@ namespace EMua.Controllers
                     x.BienTheSanPhams.Any(v => v.SoLuong > 0 && v.Gia < x.GiaGoc.Value));
             }
 
-            // Tìm kiếm không phân biệt chữ hoa/thường.
+            ParsedSearchQuery? parsedQuery = null;
             if (!string.IsNullOrWhiteSpace(keyword))
             {
-                query = query.Where(x =>
-                    x.TenSanPham != null &&
-                    EF.Functions.ILike(
-                        x.TenSanPham,
-                        "%" + keyword + "%"));
+                parsedQuery = await _searchParser.ParseAsync(keyword);
+                if (string.IsNullOrWhiteSpace(sort))
+                {
+                    sort = "relevance";
+                }
             }
 
             // Đọc danh mục từ IMemoryCache, đồng bộ liên kết Header với dropdown.
@@ -186,14 +190,42 @@ namespace EMua.Controllers
             }
 
             if (categoryId.HasValue)
-                query = query.Where(x => x.MaDanhMuc == categoryId.Value);
-
-            // Lọc thương hiệu.
-            if (brandId.HasValue)
             {
-                query = query.Where(x =>
-                    x.MaThuongHieu == brandId.Value);
+                query = query.Where(x => x.MaDanhMuc == categoryId.Value);
             }
+            else if (parsedQuery != null && parsedQuery.CategoryIds.Count > 0)
+            {
+                var catIds = parsedQuery.CategoryIds;
+                query = query.Where(x => x.MaDanhMuc.HasValue && catIds.Contains(x.MaDanhMuc.Value));
+                if (catIds.Count == 1) categoryId = catIds[0];
+            }
+
+            // Lọc thương hiệu (hỗ trợ đa thương hiệu OR qua brandIds hoặc brandId).
+            var activeBrandIds = new List<int>();
+            if (brandId.HasValue) activeBrandIds.Add(brandId.Value);
+            if (!string.IsNullOrWhiteSpace(brandIds))
+            {
+                foreach (var part in brandIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (int.TryParse(part, out var bid) && !activeBrandIds.Contains(bid))
+                        activeBrandIds.Add(bid);
+                }
+            }
+            if (activeBrandIds.Count == 0 && parsedQuery != null && parsedQuery.BrandIds.Count > 0)
+            {
+                activeBrandIds.AddRange(parsedQuery.BrandIds);
+            }
+
+            if (activeBrandIds.Count > 0)
+            {
+                query = query.Where(x => activeBrandIds.Contains(x.MaThuongHieu));
+                if (activeBrandIds.Count == 1 && !brandId.HasValue) brandId = activeBrandIds[0];
+            }
+
+            if (!minPrice.HasValue && parsedQuery?.MinPrice.HasValue == true)
+                minPrice = parsedQuery.MinPrice;
+            if (!maxPrice.HasValue && parsedQuery?.MaxPrice.HasValue == true)
+                maxPrice = parsedQuery.MaxPrice;
 
             // Lọc theo khoảng giá linh hoạt
             if (!string.IsNullOrWhiteSpace(priceRange))
@@ -293,24 +325,6 @@ namespace EMua.Controllers
                     break;
             }
 
-            var totalItems = await query.CountAsync();
-            var totalPages = (int)Math.Ceiling((double)totalItems / pageSize);
-            if (totalPages > 0 && page > totalPages) page = totalPages;
-
-            ViewBag.Category = category;
-            ViewBag.CategoryId = categoryId;
-            ViewBag.BrandId = brandId;
-            ViewBag.Keyword = keyword;
-            ViewBag.Sort = sort;
-            ViewBag.Sale = sale;
-            ViewBag.PriceRange = priceRange;
-            ViewBag.CurrentPage = page;
-            ViewBag.TotalPages = totalPages;
-            ViewBag.TotalItems = totalItems;
-            ViewBag.PageSize = pageSize;
-
-            ViewBag.Categories = categories;
-
             if (!_cache.TryGetValue(BrandsCacheKey, out List<ThuongHieu>? brands) || brands == null)
             {
                 brands = await _db.ThuongHieus
@@ -326,17 +340,97 @@ namespace EMua.Controllers
                 });
             }
 
+            ViewBag.Categories = categories;
             ViewBag.Brands = brands;
 
-            var products = await query
-                .Skip((page - 1) * pageSize)
-                .Take(pageSize)
-                .Include(x => x.MaDanhMucNavigation)
-                .Include(x => x.MaThuongHieuNavigation)
-                .Include(x => x.BienTheSanPhams)
-                .Include(x => x.SanPhamHinhAnhs)
-                .AsSplitQuery()
-                .ToListAsync();
+            bool needsInMemorySearch = parsedQuery != null &&
+                (parsedQuery.SearchTerms.Count > 0 ||
+                 !string.IsNullOrEmpty(parsedQuery.ProductModel) ||
+                 parsedQuery.RequiredRamGb.HasValue ||
+                 parsedQuery.RequiredSsdGb.HasValue ||
+                 !string.IsNullOrEmpty(parsedQuery.RequiredCpu) ||
+                 !string.IsNullOrEmpty(parsedQuery.RequiredGpu));
+
+            int totalItems;
+            int totalPages;
+            List<SanPham> products;
+
+            if (needsInMemorySearch && parsedQuery != null)
+            {
+                var candidates = await query
+                    .Include(x => x.MaDanhMucNavigation)
+                    .Include(x => x.MaThuongHieuNavigation)
+                    .Include(x => x.BienTheSanPhams)
+                    .Include(x => x.SanPhamHinhAnhs)
+                    .AsSplitQuery()
+                    .ToListAsync();
+
+                var matched = candidates
+                    .Select(p => new
+                    {
+                        Product = p,
+                        Score = SearchQueryParser.ScoreProduct(p, parsedQuery)
+                    })
+                    .Where(x => x.Score > 0)
+                    .ToList();
+
+                matched = sort switch
+                {
+                    "price-asc" => matched.OrderBy(x => x.Product.BienTheSanPhams.Where(v => v.SoLuong > 0).Select(v => (decimal?)v.Gia).Min() ?? x.Product.GiaGoc ?? 0).ToList(),
+                    "price-desc" => matched.OrderByDescending(x => x.Product.BienTheSanPhams.Where(v => v.SoLuong > 0).Select(v => (decimal?)v.Gia).Min() ?? x.Product.GiaGoc ?? 0).ToList(),
+                    "name-asc" => matched.OrderBy(x => x.Product.TenSanPham).ToList(),
+                    "name-desc" => matched.OrderByDescending(x => x.Product.TenSanPham).ToList(),
+                    "newest" => matched.OrderByDescending(x => x.Product.MaSanPham).ToList(),
+                    _ => matched.OrderByDescending(x => x.Score).ThenByDescending(x => x.Product.MaSanPham).ToList()
+                };
+
+                totalItems = matched.Count;
+                totalPages = (int)Math.Ceiling((double)totalItems / pageSize);
+                if (totalPages > 0 && page > totalPages) page = totalPages;
+
+                products = matched
+                    .Skip((page - 1) * pageSize)
+                    .Take(pageSize)
+                    .Select(x => x.Product)
+                    .ToList();
+            }
+            else
+            {
+                totalItems = await query.CountAsync();
+                totalPages = (int)Math.Ceiling((double)totalItems / pageSize);
+                if (totalPages > 0 && page > totalPages) page = totalPages;
+
+                products = await query
+                    .Skip((page - 1) * pageSize)
+                    .Take(pageSize)
+                    .Include(x => x.MaDanhMucNavigation)
+                    .Include(x => x.MaThuongHieuNavigation)
+                    .Include(x => x.BienTheSanPhams)
+                    .Include(x => x.SanPhamHinhAnhs)
+                    .AsSplitQuery()
+                    .ToListAsync();
+            }
+
+            ViewBag.Category = category;
+            ViewBag.CategoryId = categoryId;
+            ViewBag.BrandId = brandId;
+            ViewBag.BrandIds = activeBrandIds;
+            ViewBag.MinPrice = minPrice;
+            ViewBag.MaxPrice = maxPrice;
+            ViewBag.Keyword = keyword;
+            ViewBag.Sort = sort;
+            ViewBag.Sale = sale;
+            ViewBag.PriceRange = priceRange;
+            ViewBag.CurrentPage = page;
+            ViewBag.TotalPages = totalPages;
+            ViewBag.TotalItems = totalItems;
+            ViewBag.PageSize = pageSize;
+            ViewBag.ActiveCategoryName = categoryId.HasValue
+                ? categories.FirstOrDefault(c => c.MaDanhMuc == categoryId.Value)?.TenDanhMuc
+                : null;
+            ViewBag.ActiveBrandNames = activeBrandIds.Count > 0
+                ? brands.Where(b => activeBrandIds.Contains(b.MaThuongHieu)).Select(b => b.TenThuongHieu).ToList()
+                : new List<string>();
 
             // AJAX chỉ trả HTML danh sách, không render Layout/Header/Footer.
             if (Request.Headers["X-Requested-With"] == "XMLHttpRequest")
@@ -349,10 +443,34 @@ namespace EMua.Controllers
         // TÌM KIẾM TỪ HEADER
         // =====================================================
         [HttpGet]
-        public IActionResult Search(string? keyword)
+        public async Task<IActionResult> Search(string? keyword)
         {
-            return RedirectToAction(
-                nameof(Index), new { keyword });
+            if (string.IsNullOrWhiteSpace(keyword))
+                return RedirectToAction(nameof(Index));
+
+            var parsed = await _searchParser.ParseAsync(keyword);
+
+            if (parsed.IsPureCategoryQuery && parsed.CategoryIds.Count > 0)
+            {
+                return RedirectToAction(nameof(Index), new { categoryId = parsed.CategoryIds[0] });
+            }
+
+            bool hasTextOrSpec = parsed.SearchTerms.Count > 0
+                || !string.IsNullOrEmpty(parsed.ProductModel)
+                || parsed.RequiredRamGb.HasValue
+                || parsed.RequiredSsdGb.HasValue
+                || !string.IsNullOrEmpty(parsed.RequiredCpu)
+                || !string.IsNullOrEmpty(parsed.RequiredGpu);
+
+            return RedirectToAction(nameof(Index), new
+            {
+                categoryId = parsed.CategoryIds.Count == 1 ? parsed.CategoryIds[0] : (int?)null,
+                brandIds = parsed.BrandIds.Count > 0 ? string.Join(",", parsed.BrandIds) : null,
+                minPrice = parsed.MinPrice,
+                maxPrice = parsed.MaxPrice,
+                keyword = hasTextOrSpec ? keyword.Trim() : null,
+                sort = "relevance"
+            });
         }
 
         // =====================================================
@@ -363,26 +481,83 @@ namespace EMua.Controllers
         {
             if (string.IsNullOrWhiteSpace(term) || term.Trim().Length < 2)
             {
-                return Json(Array.Empty<object>());
+                return Json(new { categories = Array.Empty<object>(), brands = Array.Empty<object>(), products = Array.Empty<object>() });
             }
 
-            var cleanTerm = term.Trim();
-            var pattern = $"%{cleanTerm}%";
+            try
+            {
+                var cleanTerm = term.Trim();
+            var parsed = await _searchParser.ParseAsync(cleanTerm);
+            var normTerm = VietnameseTextNormalizer.NormalizeForSearch(cleanTerm);
 
-            // Lấy top 8 sản phẩm đang kinh doanh khớp với từ khóa
-            var matchedProducts = await _db.SanPhams
+            var allCategories = await _db.DanhMucSanPhams
                 .AsNoTracking()
-                .Where(x => (x.TrangThaiSanPham == null || x.TrangThaiSanPham != "Ẩn")
-                            && x.TenSanPham != null
-                            && EF.Functions.ILike(x.TenSanPham, pattern))
-                .Include(x => x.BienTheSanPhams)
-                .Include(x => x.SanPhamHinhAnhs)
-                .OrderByDescending(x => x.BienTheSanPhams.Sum(v => v.SoLuong))
-                .ThenByDescending(x => x.MaSanPham)
-                .Take(8)
+                .Where(c => c.TrangThaiDanhMuc == null || c.TrangThaiDanhMuc != "Ẩn")
                 .ToListAsync();
 
-            var results = matchedProducts.Select(p =>
+            var matchedCategories = allCategories
+                .Where(c => parsed.CategoryIds.Contains(c.MaDanhMuc) ||
+                            (!string.IsNullOrEmpty(c.TenDanhMuc) &&
+                             VietnameseTextNormalizer.NormalizeForSearch(c.TenDanhMuc).Contains(normTerm, StringComparison.Ordinal)))
+                .Take(4)
+                .Select(c => new
+                {
+                    id = c.MaDanhMuc,
+                    name = c.TenDanhMuc,
+                    url = Url.Action("Index", "Product", new { categoryId = c.MaDanhMuc })
+                })
+                .ToList();
+
+            var allBrands = await _db.ThuongHieus
+                .AsNoTracking()
+                .Where(b => b.TrangThai)
+                .ToListAsync();
+
+            var matchedBrands = allBrands
+                .Where(b => parsed.BrandIds.Contains(b.MaThuongHieu) ||
+                            (!string.IsNullOrEmpty(b.TenThuongHieu) &&
+                             VietnameseTextNormalizer.NormalizeForSearch(b.TenThuongHieu).Contains(normTerm, StringComparison.Ordinal)))
+                .Take(4)
+                .Select(b => new
+                {
+                    id = b.MaThuongHieu,
+                    name = b.TenThuongHieu,
+                    url = Url.Action("Index", "Product", new { brandIds = b.MaThuongHieu })
+                })
+                .ToList();
+
+            var prodQuery = _db.SanPhams
+                .AsNoTracking()
+                .Where(x => x.TrangThaiSanPham == null || x.TrangThaiSanPham != "Ẩn");
+
+            if (parsed.CategoryIds.Count > 0)
+                prodQuery = prodQuery.Where(x => x.MaDanhMuc.HasValue && parsed.CategoryIds.Contains(x.MaDanhMuc.Value));
+            if (parsed.BrandIds.Count > 0)
+                prodQuery = prodQuery.Where(x => parsed.BrandIds.Contains(x.MaThuongHieu));
+            if (parsed.MinPrice.HasValue)
+                prodQuery = prodQuery.Where(x => x.BienTheSanPhams.Any(v => v.SoLuong > 0 && v.Gia >= parsed.MinPrice.Value) || (x.GiaGoc.HasValue && x.GiaGoc.Value >= parsed.MinPrice.Value));
+            if (parsed.MaxPrice.HasValue)
+                prodQuery = prodQuery.Where(x => x.BienTheSanPhams.Any(v => v.SoLuong > 0 && v.Gia <= parsed.MaxPrice.Value) || (x.GiaGoc.HasValue && x.GiaGoc.Value <= parsed.MaxPrice.Value));
+
+            var candidates = await prodQuery
+                .Include(x => x.MaDanhMucNavigation)
+                .Include(x => x.MaThuongHieuNavigation)
+                .Include(x => x.BienTheSanPhams)
+                .Include(x => x.SanPhamHinhAnhs)
+                .AsSplitQuery()
+                .Take(120)
+                .ToListAsync();
+
+            var matchedProducts = candidates
+                .Select(p => new { Product = p, Score = SearchQueryParser.ScoreProduct(p, parsed) })
+                .Where(x => x.Score > 0)
+                .OrderByDescending(x => x.Score)
+                .ThenByDescending(x => x.Product.BienTheSanPhams.Sum(v => v.SoLuong))
+                .Take(6)
+                .Select(x => x.Product)
+                .ToList();
+
+            var products = matchedProducts.Select(p =>
             {
                 var availableVariants = p.BienTheSanPhams
                     .Where(v => v.SoLuong > 0 && v.Gia > 0)
@@ -407,7 +582,29 @@ namespace EMua.Controllers
                 };
             });
 
-            return Json(results);
+            return Json(new { categories = matchedCategories, brands = matchedBrands, products });
+            }
+            catch
+            {
+                return Json(new { categories = Array.Empty<object>(), brands = Array.Empty<object>(), products = Array.Empty<object>() });
+            }
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> SearchBenchmark(
+            [FromServices] SearchBenchmarkService benchmarkService,
+            [FromServices] IWebHostEnvironment env)
+        {
+            if (!env.IsDevelopment() && !User.IsInRole("Admin"))
+            {
+                return Forbid();
+            }
+
+            var report = await benchmarkService.RunAsync();
+            var jsonPath = System.IO.Path.Combine(Directory.GetCurrentDirectory(), "search_benchmark_result.json");
+            var json = System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            await System.IO.File.WriteAllTextAsync(jsonPath, json);
+            return Json(report);
         }
 
         // =====================================================
