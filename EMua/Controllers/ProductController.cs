@@ -475,9 +475,9 @@ namespace EMua.Controllers
         [HttpGet]
         public async Task<IActionResult> SearchSuggestions(string? term)
         {
-            if (string.IsNullOrWhiteSpace(term) || term.Trim().Length < 2)
+            if (string.IsNullOrWhiteSpace(term))
             {
-                return Json(new { categories = Array.Empty<object>(), brands = Array.Empty<object>(), products = Array.Empty<object>() });
+                return Json(new { suggestions = Array.Empty<object>(), products = Array.Empty<object>() });
             }
 
             try
@@ -522,6 +522,12 @@ namespace EMua.Controllers
                 })
                 .ToList();
 
+            var cacheKey = $"emua:suggest:{normTerm}";
+            if (_cache.TryGetValue(cacheKey, out object? cachedPayload) && cachedPayload != null)
+            {
+                return Json(cachedPayload);
+            }
+
             var prodQuery = _db.SanPhams
                 .AsNoTracking()
                 .Where(x => x.TrangThaiSanPham == null || x.TrangThaiSanPham != "Ẩn");
@@ -535,54 +541,95 @@ namespace EMua.Controllers
             if (parsed.MaxPrice.HasValue)
                 prodQuery = prodQuery.Where(x => x.BienTheSanPhams.Any(v => v.SoLuong > 0 && v.Gia <= parsed.MaxPrice.Value) || (x.GiaGoc.HasValue && x.GiaGoc.Value <= parsed.MaxPrice.Value));
 
+            var primaryToken = parsed.ProductModel ?? parsed.SearchTerms.FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(primaryToken) && primaryToken.Length >= 2)
+            {
+                var pattern = $"%{primaryToken}%";
+                prodQuery = prodQuery.Where(x => x.TenSanPham != null && EF.Functions.ILike(x.TenSanPham, pattern));
+            }
+
             var candidates = await prodQuery
-                .Include(x => x.MaDanhMucNavigation)
-                .Include(x => x.MaThuongHieuNavigation)
-                .Include(x => x.BienTheSanPhams)
-                .Include(x => x.SanPhamHinhAnhs)
-                .AsSplitQuery()
-                .Take(120)
+                .Select(x => new
+                {
+                    x.MaSanPham,
+                    TenSanPham = x.TenSanPham ?? "Sản phẩm",
+                    TenDanhMuc = x.MaDanhMucNavigation != null ? x.MaDanhMucNavigation.TenDanhMuc : null,
+                    Price = x.BienTheSanPhams.Where(v => v.SoLuong > 0 && v.Gia > 0).Select(v => (decimal?)v.Gia).Min() ?? x.GiaGoc ?? 0m,
+                    GiaGoc = x.GiaGoc,
+                    Stock = x.BienTheSanPhams.Sum(v => v.SoLuong),
+                    HinhAnh = x.SanPhamHinhAnhs.Select(h => h.DuongDanAnh).FirstOrDefault()
+                })
+                .OrderByDescending(x => x.Stock > 0)
+                .ThenByDescending(x => x.MaSanPham)
+                .Take(24)
                 .ToListAsync();
 
-            var matchedProducts = candidates
-                .Select(p => new { Product = p, Score = SearchQueryParser.ScoreProduct(p, parsed) })
-                .Where(x => x.Score > 0)
-                .OrderByDescending(x => x.Score)
-                .ThenByDescending(x => x.Product.BienTheSanPhams.Sum(v => v.SoLuong))
-                .Take(6)
-                .Select(x => x.Product)
+            bool wantsAccessory = normTerm.Contains("op lung") || normTerm.Contains("cuong luc") || normTerm.Contains("phu kien") || normTerm.Contains("bao da") || normTerm.Contains("sac ") || normTerm.Contains("cap ");
+
+            var scored = candidates
+                .Select(p =>
+                {
+                    var pNorm = VietnameseTextNormalizer.NormalizeForSearch(p.TenSanPham);
+                    var catNorm = VietnameseTextNormalizer.NormalizeForSearch(p.TenDanhMuc);
+                    double score = pNorm.StartsWith(normTerm, StringComparison.Ordinal) ? 100
+                        : pNorm.Contains(normTerm, StringComparison.Ordinal) ? 60 : 20;
+                    if (!wantsAccessory && (catNorm.Contains("phu kien") || pNorm.Contains("op lung") || pNorm.Contains("cuong luc")))
+                        score -= 40;
+                    if (catNorm.Contains("dien thoai") && !wantsAccessory)
+                        score += 20;
+                    return new { p, score };
+                })
+                .OrderByDescending(x => x.score)
+                .ThenByDescending(x => x.p.Stock)
                 .ToList();
 
-            var products = matchedProducts.Select(p =>
+            var suggestions = new List<object>();
+            foreach (var c in matchedCategories)
             {
-                var availableVariants = p.BienTheSanPhams
-                    .Where(v => v.SoLuong > 0 && v.Gia > 0)
-                    .OrderBy(v => v.Gia)
-                    .ToList();
+                if (suggestions.Count < 5)
+                    suggestions.Add(new { text = c.name, type = "Danh mục", url = c.url });
+            }
+            foreach (var b in matchedBrands)
+            {
+                if (suggestions.Count < 5)
+                    suggestions.Add(new { text = b.name, type = "Thương hiệu", url = b.url });
+            }
+            foreach (var s in scored)
+            {
+                if (suggestions.Count >= 5) break;
+                var name = s.p.TenSanPham;
+                if (!suggestions.Any(x => string.Equals(((dynamic)x).text, name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    suggestions.Add(new { text = name, type = "Từ khóa", url = Url.Action("Search", "Product", new { keyword = name }) });
+                }
+            }
 
-                var defaultVariant = availableVariants.FirstOrDefault() ?? p.BienTheSanPhams.FirstOrDefault();
-                var price = defaultVariant?.Gia ?? p.GiaGoc ?? 0;
-                var rawImage = ImageUrlHelper.ResolveProductImage(p, defaultVariant, checkPhysicalFile: true);
-                var imageUrl = (string.IsNullOrWhiteSpace(rawImage) || rawImage.Contains("no-image", StringComparison.OrdinalIgnoreCase) || rawImage == ImageUrlHelper.DefaultPlaceholderSvg)
-                    ? "/images/no-image.png"
-                    : rawImage;
-
+            var products = scored.Take(8).Select(x =>
+            {
+                var p = x.p;
+                var img = string.IsNullOrWhiteSpace(p.HinhAnh) ? "/images/no-image.png" : p.HinhAnh;
+                bool hasDiscount = p.GiaGoc.HasValue && p.GiaGoc.Value > p.Price && p.Price > 0;
+                int discountPercent = hasDiscount ? (int)Math.Round((1m - (p.Price / p.GiaGoc!.Value)) * 100m) : 0;
                 return new
                 {
                     id = p.MaSanPham,
-                    tenSanPham = p.TenSanPham ?? "Sản phẩm",
-                    gia = price,
-                    giaFormat = price > 0 ? $"{price:N0} đ" : "Liên hệ",
-                    hinhAnh = imageUrl,
+                    tenSanPham = p.TenSanPham,
+                    gia = p.Price,
+                    giaFormat = p.Price > 0 ? $"{p.Price:N0} ₫" : "Liên hệ",
+                    giaGocFormat = hasDiscount ? $"{p.GiaGoc!.Value:N0} ₫" : null,
+                    giamGiaPercent = discountPercent,
+                    hinhAnh = img,
                     url = Url.Action("Details", "Product", new { id = p.MaSanPham })
                 };
-            });
+            }).ToList();
 
-            return Json(new { categories = matchedCategories, brands = matchedBrands, products });
+            var payload = new { suggestions, products };
+            _cache.Set(cacheKey, payload, TimeSpan.FromSeconds(30));
+            return Json(payload);
             }
             catch
             {
-                return Json(new { categories = Array.Empty<object>(), brands = Array.Empty<object>(), products = Array.Empty<object>() });
+                return Json(new { suggestions = Array.Empty<object>(), products = Array.Empty<object>() });
             }
         }
 

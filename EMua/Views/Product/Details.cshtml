@@ -414,7 +414,7 @@
         }
 
         <!-- Lightbox Modal -->
-        <div id="reviewLightbox" role="dialog" aria-modal="true" aria-label="Xem ảnh đánh giá">
+        <div id="reviewLightbox" role="dialog" aria-modal="true" aria-label="Xem ảnh đánh giá" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.85);align-items:center;justify-content:center;flex-direction:column;">
             <button id="lightboxClose" type="button" aria-label="Đóng">&times;</button>
             <div class="lightbox-inner">
                 <button id="lightboxPrev" type="button" class="lightbox-btn" aria-label="Ảnh trước">&#10094;</button>
@@ -450,15 +450,20 @@
             let lightboxIndex = 0;
 
             function openLightbox(images, startIdx) {
+                if (!images || !images.length || !lbOverlay) return;
                 lightboxImages = images;
-                lightboxIndex = startIdx;
+                lightboxIndex = startIdx || 0;
                 renderLightbox();
+                lbOverlay.style.display = 'flex';
                 lbOverlay.classList.add('active');
                 document.body.style.overflow = 'hidden';
             }
 
             function closeLightbox() {
+                if (!lbOverlay) return;
+                lbOverlay.style.display = 'none';
                 lbOverlay.classList.remove('active');
+                if (lbImg) lbImg.src = '';
                 document.body.style.overflow = '';
             }
 

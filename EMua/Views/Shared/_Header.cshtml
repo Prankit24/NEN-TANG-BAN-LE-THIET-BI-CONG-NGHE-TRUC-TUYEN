@@ -762,11 +762,10 @@
 
             function showDropdown(data, term) {
                 activeIndex = -1;
-                const categories = Array.isArray(data) ? [] : (data?.categories || []);
-                const brands = Array.isArray(data) ? [] : (data?.brands || []);
+                const suggestions = data?.suggestions || [];
                 const products = Array.isArray(data) ? data : (data?.products || []);
 
-                if (!categories.length && !brands.length && !products.length) {
+                if (!suggestions.length && !products.length) {
                     dropdown.innerHTML = `
                         <div class="emua-suggestion-empty">
                             <i class="bi bi-search me-2"></i>Không tìm thấy kết quả nào khớp với "<strong>${escapeHtml(term)}</strong>"
@@ -776,32 +775,30 @@
                     return;
                 }
 
-                let html = '<div class="emua-suggestion-list">';
+                let html = '<div class="emua-suggestion-list" style="max-height:70vh;overflow-y:auto;">';
 
-                if (categories.length) {
-                    html += '<div class="px-3 py-1 text-uppercase text-muted fw-semibold" style="font-size:0.72rem;background:#f8f9fa;">Danh mục</div>';
-                    categories.forEach(c => {
-                        html += `<a href="${escapeHtml(c.url)}" class="emua-suggestion-item py-2"><i class="bi bi-grid me-2 text-primary"></i><div class="emua-suggestion-info"><div class="emua-suggestion-title">${escapeHtml(c.name)}</div></div></a>`;
-                    });
-                }
-
-                if (brands.length) {
-                    html += '<div class="px-3 py-1 text-uppercase text-muted fw-semibold" style="font-size:0.72rem;background:#f8f9fa;">Thương hiệu</div>';
-                    brands.forEach(b => {
-                        html += `<a href="${escapeHtml(b.url)}" class="emua-suggestion-item py-2"><i class="bi bi-award me-2 text-primary"></i><div class="emua-suggestion-info"><div class="emua-suggestion-title">${escapeHtml(b.name)}</div></div></a>`;
+                if (suggestions.length) {
+                    html += '<div class="px-3 py-1 text-uppercase text-muted fw-semibold" style="font-size:0.72rem;background:#f8f9fa;">Có phải bạn tìm</div>';
+                    suggestions.forEach(s => {
+                        html += `<a href="${escapeHtml(s.url)}" class="emua-suggestion-item py-2 d-flex align-items-center justify-content-between">
+                            <span class="d-flex align-items-center gap-2"><i class="bi bi-search text-muted"></i><span class="emua-suggestion-title">${highlightMatch(s.text, term)}</span></span>
+                            <span class="badge bg-light text-secondary border" style="font-size:0.68rem;">${escapeHtml(s.type)}</span>
+                        </a>`;
                     });
                 }
 
                 if (products.length) {
-                    html += '<div class="px-3 py-1 text-uppercase text-muted fw-semibold" style="font-size:0.72rem;background:#f8f9fa;">Sản phẩm</div>';
+                    html += '<div class="px-3 py-1 text-uppercase text-muted fw-semibold" style="font-size:0.72rem;background:#f8f9fa;">Sản phẩm gợi ý</div>';
                     products.forEach(item => {
                         const highlightedName = highlightMatch(item.tenSanPham, term);
+                        const origHtml = item.giaGocFormat ? `<span class="text-muted text-decoration-line-through ms-2" style="font-size:0.78rem;">${escapeHtml(item.giaGocFormat)}</span>` : '';
+                        const discHtml = item.giamGiaPercent > 0 ? `<span class="badge bg-danger-subtle text-danger ms-1" style="font-size:0.7rem;">-${item.giamGiaPercent}%</span>` : '';
                         html += `
                             <a href="${escapeHtml(item.url)}" class="emua-suggestion-item">
                                 <img src="${escapeHtml(item.hinhAnh)}" alt="${escapeHtml(item.tenSanPham)}" class="emua-suggestion-thumb" onerror="this.onerror=null;this.src='/images/no-image.png';" />
                                 <div class="emua-suggestion-info">
                                     <div class="emua-suggestion-title">${highlightedName}</div>
-                                    <div class="emua-suggestion-price">${escapeHtml(item.giaFormat)}</div>
+                                    <div class="emua-suggestion-price">${escapeHtml(item.giaFormat)}${origHtml}${discHtml}</div>
                                 </div>
                             </a>
                         `;
@@ -856,11 +853,6 @@
                     return;
                 }
 
-                if (term.length < 2) {
-                    hideDropdown();
-                    return;
-                }
-
                 debounceTimer = setTimeout(async function () {
                     currentAbortController = new AbortController();
                     try {
@@ -877,7 +869,7 @@
                             console.warn('Search suggestions error:', err);
                         }
                     }
-                }, 250);
+                }, 180);
             });
 
             const HISTORY_KEY = 'emua_search_history';
@@ -957,7 +949,7 @@
                 const term = this.value.trim();
                 if (!term.length) {
                     showHistoryDropdown();
-                } else if (term.length >= 2 && dropdown.innerHTML.trim() !== '') {
+                } else if (term.length >= 1 && dropdown.innerHTML.trim() !== '') {
                     dropdown.classList.remove('d-none');
                 }
             });

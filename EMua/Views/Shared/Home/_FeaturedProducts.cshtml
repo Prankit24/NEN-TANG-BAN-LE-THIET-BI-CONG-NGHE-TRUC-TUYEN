@@ -108,8 +108,13 @@
                         var hasDiscount = originalPrice.HasValue && originalPrice.Value > price && price > 0;
                         var discountPercent = hasDiscount ? (int)Math.Round((1m - (price / originalPrice!.Value)) * 100m) : 0;
 
-                        var ratingScore = (4.8 - ((item.MaSanPham % 3) * 0.1)).ToString("0.0");
-                        var reviewCount = 24 + ((item.MaSanPham * 13) % 150);
+                        var validReviews = item.DanhGiaSanPhams?
+                            .Where(r => r.TrangThai == true && r.SoLuongSao.HasValue && r.SoLuongSao.Value > 0)
+                            .ToList() ?? new List<EMua.Models.Database.DanhGiaSanPham>();
+                        var reviewCount = validReviews.Count;
+                        var ratingScore = reviewCount > 0
+                            ? validReviews.Average(r => r.SoLuongSao!.Value).ToString("0.0")
+                            : null;
 
                         <article class="ep-card ep-flagship-card" data-category="@categoryTag">
                             <a class="ep-picture" asp-area="" asp-controller="Product" asp-action="Details" asp-route-id="@item.MaSanPham" aria-label="Xem @name">
@@ -135,9 +140,17 @@
 
                                     <div class="ep-card-bottom-row">
                                         <div class="ep-stars-simple">
-                                            <i class="bi bi-star-fill text-warning"></i>
-                                            <span class="ep-score">@ratingScore</span>
-                                            <span class="ep-rev-count">(@reviewCount)</span>
+                                            @if (reviewCount > 0 && ratingScore != null)
+                                            {
+                                                <i class="bi bi-star-fill text-warning"></i>
+                                                <span class="ep-score">@ratingScore</span>
+                                                <span class="ep-rev-count">(@reviewCount)</span>
+                                            }
+                                            else
+                                            {
+                                                <i class="bi bi-star text-muted"></i>
+                                                <span class="ep-rev-count text-muted">Chưa có đánh giá</span>
+                                            }
                                         </div>
 
                                         @if (available != null && price > 0)
