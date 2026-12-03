@@ -25,6 +25,7 @@ namespace EMua.Services.AI
         private readonly HttpClient _httpClient;
         private readonly IConfiguration _configuration;
         private readonly ILogger<GroqService> _logger;
+        private readonly AiProviderSettingsService? _aiSettings;
 
         private const string GroqEndpoint = "https://api.groq.com/openai/v1/chat/completions";
 
@@ -33,11 +34,13 @@ namespace EMua.Services.AI
         public GroqService(
             HttpClient httpClient,
             IConfiguration configuration,
-            ILogger<GroqService> logger)
+            ILogger<GroqService> logger,
+            AiProviderSettingsService? aiSettings = null)
         {
             _httpClient = httpClient;
             _configuration = configuration;
             _logger = logger;
+            _aiSettings = aiSettings;
         }
 
         public Task<string> AskAsync(string message, CancellationToken cancellationToken = default)
@@ -52,8 +55,16 @@ namespace EMua.Services.AI
             if (string.IsNullOrWhiteSpace(message))
                 throw new ArgumentException("Câu hỏi không được để trống.");
 
-            var apiKey = _configuration["Groq:ApiKey"]?.Trim();
-            var model = _configuration["Groq:Model"]?.Trim();
+            var effective = _aiSettings?.GetEffectiveSettings();
+            if (effective != null && !effective.GroqEnabled)
+                throw new InvalidOperationException("Groq Provider đang bị tắt trong Admin/System.");
+
+            var apiKey = !string.IsNullOrWhiteSpace(effective?.GroqApiKey)
+                ? effective.GroqApiKey
+                : _configuration["Groq:ApiKey"]?.Trim();
+            var model = !string.IsNullOrWhiteSpace(effective?.GroqModel)
+                ? effective.GroqModel
+                : _configuration["Groq:Model"]?.Trim();
 
             if (string.IsNullOrWhiteSpace(apiKey))
                 throw new InvalidOperationException("Chưa cấu hình Groq:ApiKey.");
@@ -119,9 +130,13 @@ namespace EMua.Services.AI
                 }
 
                 if (response.IsSuccessStatusCode)
+                {
+                    _aiSettings?.RecordRuntimeResult("groq", true, (int)response.StatusCode, 0, "Hoạt động bình thường.");
                     break;
+                }
 
                 var statusCode = (int)response.StatusCode;
+                _aiSettings?.RecordRuntimeResult("groq", false, statusCode, 0, $"Groq gặp lỗi HTTP {statusCode}.");
                 var isTransient = statusCode == 429 || statusCode == 503 || statusCode == 504;
 
                 if (isTransient && attempt < maxRetries)

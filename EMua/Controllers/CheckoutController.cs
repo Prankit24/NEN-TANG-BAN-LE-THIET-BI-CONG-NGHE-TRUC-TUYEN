@@ -18,6 +18,8 @@ public class CheckoutController : Controller
     private const string BuyNowVariantKey = "Checkout_BuyNowVariantId";
     private const string BuyNowQuantityKey = "Checkout_BuyNowQuantity";
     private const string BuyNowExpectedKey = "Checkout_BuyNowExpected";
+    private const string BuyBundleUserKey = "Checkout_BuyBundleUserId";
+    private const string BuyBundleVariantsKey = "Checkout_BuyBundleVariantIds";
     private readonly EMuaDbContext _db;
 
     private readonly IConfiguration _configuration;
@@ -665,22 +667,64 @@ public class CheckoutController : Controller
         string.Equals(TempData.Peek(BuyNowExpectedKey)?.ToString(), "True", StringComparison.OrdinalIgnoreCase) &&
         !IsBuyNowCheckout(userId);
 
+    private bool IsBuyBundleCheckout(int userId) =>
+        HttpContext.Session.GetInt32(BuyBundleUserKey) == userId &&
+        !string.IsNullOrWhiteSpace(HttpContext.Session.GetString(BuyBundleVariantsKey));
+
     private bool IsBuyNowCheckout(int userId) =>
-        HttpContext.Session.GetInt32(BuyNowUserKey) == userId &&
+        IsBuyBundleCheckout(userId) ||
+        (HttpContext.Session.GetInt32(BuyNowUserKey) == userId &&
         HttpContext.Session.GetInt32(BuyNowVariantKey) is > 0 &&
-        HttpContext.Session.GetInt32(BuyNowQuantityKey) is > 0;
+        HttpContext.Session.GetInt32(BuyNowQuantityKey) is > 0);
 
     private void ClearBuyNowSession()
     {
         HttpContext.Session.Remove(BuyNowUserKey);
         HttpContext.Session.Remove(BuyNowVariantKey);
         HttpContext.Session.Remove(BuyNowQuantityKey);
+        HttpContext.Session.Remove(BuyBundleUserKey);
+        HttpContext.Session.Remove(BuyBundleVariantsKey);
     }
 
     // Giữ giỏ hàng nguyên trạng khi Mua ngay; sử dụng sản phẩm ảo chỉ để tính và tạo đơn.
     private async Task<List<ChiTietGioHang>> GetCheckoutItemsAsync(int userId)
     {
-        if (IsBuyNowCheckout(userId))
+        if (IsBuyBundleCheckout(userId))
+        {
+            var rawIds = HttpContext.Session.GetString(BuyBundleVariantsKey) ?? "";
+            var ids = rawIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(s => int.TryParse(s, out var id) ? id : 0)
+                .Where(id => id > 0)
+                .Distinct()
+                .ToList();
+
+            if (ids.Count == 0) return new List<ChiTietGioHang>();
+
+            var variants = await _db.BienTheSanPhams
+                .Include(x => x.MaSanPhamNavigation)
+                .Where(x => ids.Contains(x.MaBienThe))
+                .ToListAsync();
+
+            if (variants.Count != ids.Count || variants.Any(v =>
+                v.TrangThai != "Còn hàng" ||
+                v.MaSanPhamNavigation?.TrangThaiSanPham == "Ẩn" ||
+                v.SoLuong < 1))
+            {
+                return new List<ChiTietGioHang>();
+            }
+
+            return variants.Select(v => new ChiTietGioHang
+            {
+                MaNguoiDung = userId,
+                MaBienThe = v.MaBienThe,
+                SoLuong = 1,
+                MaBienTheNavigation = v
+            }).ToList();
+        }
+
+        if (HttpContext.Session.GetInt32(BuyNowUserKey) == userId &&
+            HttpContext.Session.GetInt32(BuyNowVariantKey) is > 0 &&
+            HttpContext.Session.GetInt32(BuyNowQuantityKey) is > 0)
         {
             var variantId = HttpContext.Session.GetInt32(BuyNowVariantKey)!.Value;
             var quantity = HttpContext.Session.GetInt32(BuyNowQuantityKey)!.Value;

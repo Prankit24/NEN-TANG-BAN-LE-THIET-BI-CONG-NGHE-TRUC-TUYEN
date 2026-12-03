@@ -784,6 +784,95 @@
     </div>
 </div>
 
+@{
+    var aiCfg = ViewBag.AiSettings as EMua.Services.AI.AiProviderSettings ?? new EMua.Services.AI.AiProviderSettings();
+    var gemHealth = ViewBag.GeminiHealth as EMua.Services.AI.AiProviderHealth ?? new EMua.Services.AI.AiProviderHealth();
+    var groqHealth = ViewBag.GroqHealth as EMua.Services.AI.AiProviderHealth ?? new EMua.Services.AI.AiProviderHealth();
+}
+<div class="card border-0 shadow-sm mt-4" id="aiSettingsCard">
+    <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h5 class="mb-0 fw-bold text-dark"><i class="bi bi-cpu me-2 text-primary"></i>Cấu hình AI Provider (Gemini &amp; Groq)</h5>
+            <small class="text-muted">API Key được mã hóa bằng DataProtection phía server. Áp dụng ngay cho Chatbot &amp; Smart Advisor.</small>
+        </div>
+        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" id="btnTestAllAi" onclick="testAllAiProviders()">
+            <i class="bi bi-activity me-1"></i>Kiểm tra toàn bộ AI
+        </button>
+    </div>
+    <div class="card-body">
+        <form asp-area="Admin" asp-controller="System" asp-action="SaveAiSettings" method="post">
+            @Html.AntiForgeryToken()
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="p-3 border rounded-3 bg-light">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold">Google Gemini (Primary)</span>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" name="geminiEnabled" value="true" @(aiCfg.GeminiEnabled ? "checked" : "") />
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Gemini API Key</label>
+                            <input type="password" class="form-control form-control-sm" id="aiGeminiKey" name="geminiApiKey" autocomplete="new-password"
+                                   placeholder="@(string.IsNullOrWhiteSpace(aiCfg.GeminiApiKey) ? "Nhập Gemini API Key..." : "Đã lưu key bảo mật (để trống nếu giữ nguyên)")" />
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Model Gemini</label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" class="form-control" id="aiGeminiModel" name="geminiModel" value="@aiCfg.GeminiModel" list="geminiModelList" />
+                                <button type="button" class="btn btn-outline-secondary" onclick="testAiProvider('gemini', 'models', this)">Lấy danh sách model</button>
+                                <button type="button" class="btn btn-outline-primary" onclick="testAiProvider('gemini', 'generate', this)">Kiểm tra hoạt động</button>
+                            </div>
+                            <datalist id="geminiModelList"></datalist>
+                        </div>
+                        <div id="geminiTestResult" class="small mt-1">
+                            @if (!string.IsNullOrEmpty(gemHealth.CheckedAt))
+                            {
+                                <span class="@(gemHealth.IsHealthy ? "text-success" : "text-danger")">HTTP @gemHealth.HttpStatus (@gemHealth.LatencyMs ms · @gemHealth.CheckedAt): @gemHealth.Message</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="p-3 border rounded-3 bg-light">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="fw-bold">Groq (Fallback)</span>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" name="groqEnabled" value="true" @(aiCfg.GroqEnabled ? "checked" : "") />
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Groq API Key</label>
+                            <input type="password" class="form-control form-control-sm" id="aiGroqKey" name="groqApiKey" autocomplete="new-password"
+                                   placeholder="@(string.IsNullOrWhiteSpace(aiCfg.GroqApiKey) ? "Nhập Groq API Key..." : "Đã lưu key bảo mật (để trống nếu giữ nguyên)")" />
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small fw-semibold">Model Groq</label>
+                            <div class="input-group input-group-sm">
+                                <input type="text" class="form-control" id="aiGroqModel" name="groqModel" value="@aiCfg.GroqModel" list="groqModelList" />
+                                <button type="button" class="btn btn-outline-secondary" onclick="testAiProvider('groq', 'models', this)">Lấy danh sách model</button>
+                                <button type="button" class="btn btn-outline-primary" onclick="testAiProvider('groq', 'generate', this)">Kiểm tra hoạt động</button>
+                            </div>
+                            <datalist id="groqModelList"></datalist>
+                        </div>
+                        <div id="groqTestResult" class="small mt-1">
+                            @if (!string.IsNullOrEmpty(groqHealth.CheckedAt))
+                            {
+                                <span class="@(groqHealth.IsHealthy ? "text-success" : "text-danger")">HTTP @groqHealth.HttpStatus (@groqHealth.LatencyMs ms · @groqHealth.CheckedAt): @groqHealth.Message</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="mt-3 text-end">
+                <button type="submit" class="btn btn-primary btn-sm fw-semibold">
+                    <i class="bi bi-save me-1"></i>Lưu cấu hình AI
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 @section Scripts {
 <!-- SortableJS CDN (nhẹ ~15KB) -->
 <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
@@ -1084,6 +1173,64 @@ function updateContactPreview() {
     html += '<div class="cpv-btn cpv-chatbot" title="Trợ lý AI EMUA"><i class="bi bi-robot"></i></div>';
 
     container.innerHTML = html;
+}
+
+['aiGeminiKey', 'aiGroqKey'].forEach(id => {
+    document.getElementById(id)?.addEventListener('input', () => {
+        const p = id.includes('Gemini') ? 'gemini' : 'groq';
+        const el = document.getElementById(p + 'TestResult');
+        if (el) el.innerHTML = '<span class="text-warning-emphasis">Chưa kiểm tra (API Key vừa thay đổi).</span>';
+    });
+});
+
+async function testAiProvider(provider, mode = 'generate', btnEl = null, silentToast = false) {
+    const resEl = document.getElementById(provider + 'TestResult');
+    const keyInput = document.getElementById(provider === 'gemini' ? 'aiGeminiKey' : 'aiGroqKey');
+    const modelInput = document.getElementById(provider === 'gemini' ? 'aiGeminiModel' : 'aiGroqModel');
+    const listEl = document.getElementById(provider === 'gemini' ? 'geminiModelList' : 'groqModelList');
+    const token = document.querySelector('#aiSettingsCard input[name="__RequestVerificationToken"]')?.value || '';
+    if (btnEl) btnEl.disabled = true;
+    if (resEl) resEl.innerHTML = '<span class="text-muted">Đang kiểm tra...</span>';
+    try {
+        const body = new URLSearchParams({ provider, mode, apiKey: keyInput?.value || '', model: modelInput?.value || '' });
+        const r = await fetch('@Url.Action("TestAiConnection", "System", new { area = "Admin" })', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token },
+            body: body.toString()
+        });
+        const data = await r.json();
+        if (data.success && Array.isArray(data.models) && listEl) {
+            listEl.innerHTML = data.models.map(m => `<option value="${m}">`).join('');
+        }
+        if (resEl) {
+            resEl.innerHTML = `<span class="${data.success ? 'text-success' : 'text-danger'}">HTTP ${data.status} (${data.latencyMs}ms · ${data.checkedAt || ''}): ${data.message}</span>`;
+        }
+        if (!silentToast && window.EmuaNotify) {
+            data.success ? EmuaNotify.success(data.message) : EmuaNotify.error(data.message);
+        }
+        return data;
+    } catch {
+        if (resEl) resEl.innerHTML = '<span class="text-danger">Lỗi kết nối server.</span>';
+        return { success: false };
+    } finally {
+        if (btnEl) btnEl.disabled = false;
+    }
+}
+
+async function testAllAiProviders() {
+    const btn = document.getElementById('btnTestAllAi');
+    if (btn) btn.disabled = true;
+    try {
+        const g = await testAiProvider('gemini', 'generate', null, true);
+        const q = await testAiProvider('groq', 'generate', null, true);
+        if (window.EmuaNotify) {
+            if (g.success && q.success) EmuaNotify.success('Cả Gemini và Groq đều hoạt động bình thường.');
+            else if (g.success || q.success) EmuaNotify.warning('Một Provider hoạt động, Provider còn lại đang lỗi.');
+            else EmuaNotify.error('Cả Gemini và Groq đều không khả dụng.');
+        }
+    } finally {
+        if (btn) btn.disabled = false;
+    }
 }
 </script>
 }

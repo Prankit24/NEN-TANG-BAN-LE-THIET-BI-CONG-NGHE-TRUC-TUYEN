@@ -31,6 +31,10 @@ public class SystemController : Controller
     {
         ViewBag.ContactSettings = contactService.Get();
         ViewBag.HomeLayout = layoutService.Get();
+        var aiSvc = HttpContext.RequestServices.GetRequiredService<EMua.Services.AI.AiProviderSettingsService>();
+        ViewBag.AiSettings = aiSvc.GetEffectiveSettings();
+        ViewBag.GeminiHealth = aiSvc.GetHealth("gemini");
+        ViewBag.GroqHealth = aiSvc.GetHealth("groq");
         var assembly = typeof(SystemController).Assembly;
 
         var informationalVersion = assembly
@@ -190,5 +194,159 @@ public class SystemController : Controller
             TempData["ErrorMessage"] = "Không thể khôi phục bố cục trang chủ. Vui lòng thử lại.";
         }
         return RedirectToAction(nameof(Index), null, "homeLayoutCard");
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public IActionResult SaveAiSettings(
+        bool geminiEnabled,
+        string? geminiApiKey,
+        string? geminiModel,
+        bool groqEnabled,
+        string? groqApiKey,
+        string? groqModel,
+        [FromServices] EMua.Services.AI.AiProviderSettingsService aiSettingsService)
+    {
+        try
+        {
+            aiSettingsService.Save(geminiEnabled, geminiApiKey, geminiModel, groqEnabled, groqApiKey, groqModel);
+            TempData["SuccessMessage"] = "Đã lưu cấu hình AI Provider (được mã hóa bảo mật).";
+        }
+        catch (Exception ex)
+        {
+            HttpContext.RequestServices.GetService<ILogger<SystemController>>()?.LogError(ex, "Lỗi lưu cấu hình AI.");
+            TempData["ErrorMessage"] = "Không thể lưu cấu hình AI. Vui lòng kiểm tra quyền ghi App_Data.";
+        }
+        return RedirectToAction(nameof(Index), null, "aiSettingsCard");
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> TestAiConnection(
+        string provider,
+        string? apiKey,
+        string? model,
+        string mode,
+        [FromServices] EMua.Services.AI.AiProviderSettingsService aiSettingsService,
+        [FromServices] IHttpClientFactory httpClientFactory)
+    {
+        var effective = aiSettingsService.GetEffectiveSettings();
+        var client = httpClientFactory.CreateClient();
+        client.Timeout = TimeSpan.FromSeconds(15);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var checkedAt = EMua.Helpers.TimeZoneHelper.NowVietnam().ToString("HH:mm:ss dd/MM/yyyy");
+        bool isGenerateMode = string.Equals(mode, "generate", StringComparison.OrdinalIgnoreCase);
+
+        static string MapStatusHint(int code) => code switch
+        {
+            401 => "API Key không hợp lệ — Kiểm tra hoặc thay API Key.",
+            403 => "Không có quyền truy cập — Kiểm tra quyền truy cập API Key.",
+            404 => "Model không khả dụng — Lấy lại danh sách model và chọn model khác.",
+            429 => "Vượt giới hạn sử dụng — Kiểm tra quota/rate limit và chờ reset.",
+            >= 500 => "Provider quá tải — Hệ thống sẽ tự động fallback.",
+            _ => $"Lỗi HTTP {code}."
+        };
+
+        try
+        {
+            if (string.Equals(provider, "gemini", StringComparison.OrdinalIgnoreCase))
+            {
+                var key = !string.IsNullOrWhiteSpace(apiKey) ? apiKey.Trim() : effective.GeminiApiKey;
+                if (string.IsNullOrWhiteSpace(key))
+                    return Json(new { success = false, status = 0, latencyMs = 0, checkedAt, message = "Chưa cấu hình Gemini API Key." });
+
+                if (!isGenerateMode)
+                {
+                    var res = await client.GetAsync($"https://generativelanguage.googleapis.com/v1beta/models?key={Uri.EscapeDataString(key)}");
+                    sw.Stop();
+                    var body = await res.Content.ReadAsStringAsync();
+                    if (!res.IsSuccessStatusCode)
+                        return Json(new { success = false, status = (int)res.StatusCode, latencyMs = sw.ElapsedMilliseconds, checkedAt, message = MapStatusHint((int)res.StatusCode) });
+
+                    using var doc = System.Text.Json.JsonDocument.Parse(body);
+                    var models = doc.RootElement.TryGetProperty("models", out var arr)
+                        ? arr.EnumerateArray()
+                            .Where(m => m.TryGetProperty("supportedGenerationMethods", out var gm) && gm.EnumerateArray().Any(x => x.GetString() == "generateContent"))
+                            .Select(m => m.GetProperty("name").GetString()?.Replace("models/", "") ?? "")
+                            .Where(n => !string.IsNullOrEmpty(n) && !n.Contains("tts", StringComparison.OrdinalIgnoreCase) && !n.Contains("embedding", StringComparison.OrdinalIgnoreCase) && !n.Contains("imagen", StringComparison.OrdinalIgnoreCase))
+                            .Take(20).ToList()
+                        : new List<string>();
+                    return Json(new { success = true, status = (int)res.StatusCode, latencyMs = sw.ElapsedMilliseconds, checkedAt, models, message = $"List Models OK ({models.Count} model chat/generateContent)." });
+                }
+                else
+                {
+                    var targetModel = (!string.IsNullOrWhiteSpace(model) ? model.Trim() : effective.GeminiModel).Replace("models/", "");
+                    var payload = System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        contents = new[] { new { parts = new[] { new { text = "Trả về đúng JSON: {\"ok\":true}" } } } }
+                    });
+                    var res = await client.PostAsync(
+                        $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(targetModel)}:generateContent?key={Uri.EscapeDataString(key)}",
+                        new StringContent(payload, System.Text.Encoding.UTF8, "application/json"));
+                    sw.Stop();
+                    if (!res.IsSuccessStatusCode)
+                        return Json(new { success = false, status = (int)res.StatusCode, latencyMs = sw.ElapsedMilliseconds, checkedAt, message = MapStatusHint((int)res.StatusCode) });
+
+                    return Json(new { success = true, status = (int)res.StatusCode, latencyMs = sw.ElapsedMilliseconds, checkedAt, message = $"Hoạt động bình thường (Model {targetModel} sinh nội dung OK)." });
+                }
+            }
+            else
+            {
+                var key = !string.IsNullOrWhiteSpace(apiKey) ? apiKey.Trim() : effective.GroqApiKey;
+                if (string.IsNullOrWhiteSpace(key))
+                    return Json(new { success = false, status = 0, latencyMs = 0, checkedAt, message = "Chưa cấu hình Groq API Key." });
+
+                if (!isGenerateMode)
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Get, "https://api.groq.com/openai/v1/models");
+                    req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+                    var res = await client.SendAsync(req);
+                    sw.Stop();
+                    var body = await res.Content.ReadAsStringAsync();
+                    if (!res.IsSuccessStatusCode)
+                        return Json(new { success = false, status = (int)res.StatusCode, latencyMs = sw.ElapsedMilliseconds, checkedAt, message = MapStatusHint((int)res.StatusCode) });
+
+                    using var doc = System.Text.Json.JsonDocument.Parse(body);
+                    var models = doc.RootElement.TryGetProperty("data", out var arr)
+                        ? arr.EnumerateArray()
+                            .Select(m => m.GetProperty("id").GetString() ?? "")
+                            .Where(n => !string.IsNullOrEmpty(n) && !n.Contains("whisper", StringComparison.OrdinalIgnoreCase) && !n.Contains("guard", StringComparison.OrdinalIgnoreCase) && !n.Contains("tts", StringComparison.OrdinalIgnoreCase))
+                            .Take(20).ToList()
+                        : new List<string>();
+                    return Json(new { success = true, status = (int)res.StatusCode, latencyMs = sw.ElapsedMilliseconds, checkedAt, models, message = $"List Models OK ({models.Count} model chat)." });
+                }
+                else
+                {
+                    var targetModel = !string.IsNullOrWhiteSpace(model) ? model.Trim() : effective.GroqModel;
+                    var payload = System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        model = targetModel,
+                        messages = new[] { new { role = "user", content = "Reply only JSON: {\"ok\":true}" } },
+                        temperature = 0
+                    });
+                    using var req = new HttpRequestMessage(HttpMethod.Post, "https://api.groq.com/openai/v1/chat/completions")
+                    {
+                        Content = new StringContent(payload, System.Text.Encoding.UTF8, "application/json")
+                    };
+                    req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+                    var res = await client.SendAsync(req);
+                    sw.Stop();
+                    if (!res.IsSuccessStatusCode)
+                        return Json(new { success = false, status = (int)res.StatusCode, latencyMs = sw.ElapsedMilliseconds, checkedAt, message = MapStatusHint((int)res.StatusCode) });
+
+                    return Json(new { success = true, status = (int)res.StatusCode, latencyMs = sw.ElapsedMilliseconds, checkedAt, message = $"Hoạt động bình thường (Model {targetModel} sinh nội dung OK)." });
+                }
+            }
+        }
+        catch (TaskCanceledException)
+        {
+            sw.Stop();
+            return Json(new { success = false, status = 408, latencyMs = sw.ElapsedMilliseconds, checkedAt, message = "Mất kết nối/Timeout — Kiểm tra kết nối và chuyển Provider." });
+        }
+        catch (Exception ex)
+        {
+            sw.Stop();
+            return Json(new { success = false, status = 0, latencyMs = sw.ElapsedMilliseconds, checkedAt, message = $"Lỗi kết nối: {ex.Message}" });
+        }
     }
 }

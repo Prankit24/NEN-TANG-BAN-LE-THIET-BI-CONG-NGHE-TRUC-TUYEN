@@ -100,12 +100,18 @@
                                 </select>
                             </div>
                             <div class="col-md-3 col-sm-6">
-                                <label class="form-label small mb-1 fw-semibold">Ngân sách tối thiểu (VNĐ)</label>
-                                <input type="number" id="saMinBudget" class="form-control form-control-sm" placeholder="VD: 10000000" step="500000" min="0" />
+                                <label class="form-label small mb-1 fw-semibold">Ngân sách tối thiểu</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" inputmode="numeric" id="saMinBudget" class="form-control" placeholder="Nhập số tiền" data-currency-input />
+                                    <span class="input-group-text">₫</span>
+                                </div>
                             </div>
                             <div class="col-md-3 col-sm-6">
-                                <label class="form-label small mb-1 fw-semibold">Ngân sách tối đa (VNĐ)</label>
-                                <input type="number" id="saMaxBudget" class="form-control form-control-sm" placeholder="VD: 25000000" step="500000" min="0" />
+                                <label class="form-label small mb-1 fw-semibold">Ngân sách tối đa</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text" inputmode="numeric" id="saMaxBudget" class="form-control" placeholder="Nhập số tiền" data-currency-input />
+                                    <span class="input-group-text">₫</span>
+                                </div>
                             </div>
 
                             <div class="col-md-2 col-sm-6">
@@ -166,7 +172,7 @@
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" id="saUseAiToggle" checked />
                             <label class="form-check-label small" for="saUseAiToggle">
-                                Dùng AI (Gemini → Groq) hỗ trợ hiểu nhu cầu &amp; diễn giải (tự động chuyển thuật toán nội bộ nếu AI lỗi)
+                                Hỗ trợ phân tích nhu cầu &amp; đề xuất sản phẩm phù hợp nhất
                             </label>
                         </div>
 
@@ -285,7 +291,10 @@
                     <div class="row g-3 align-items-end mb-3">
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold mb-1">Tổng ngân sách tối đa (VNĐ)</label>
-                            <input type="number" id="saBundleBudget" class="form-control form-control-sm" value="22000000" step="500000" min="500000" />
+                            <div class="input-group input-group-sm">
+                                <input type="text" inputmode="numeric" id="saBundleBudget" class="form-control" value="" placeholder="Nhập số tiền" data-currency-input />
+                                <span class="input-group-text">₫</span>
+                            </div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-semibold mb-1">Mục đích bộ thiết bị</label>
@@ -347,4 +356,192 @@
 
 @section Scripts {
     <script src="~/js/customer/smart-advisor.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            const tabAdvisor = document.getElementById('tab-advisor');
+            const queryInput = document.getElementById('saQueryInput');
+            const analyzeBtn = document.getElementById('btnAnalyzeAdvisor');
+            const resultsArea = document.getElementById('saResultsArea');
+            if (!tabAdvisor || !queryInput || !analyzeBtn || !resultsArea) return;
+
+            const chatShell = document.createElement('div');
+            chatShell.className = 'sa-card mb-3 p-0 overflow-hidden';
+            chatShell.style.border = '1px solid #DCE3ED';
+            chatShell.innerHTML = `
+                <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom" style="background:#F8FAFC;">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge rounded-pill" style="background:#315EFB;">EMUA AI</span>
+                        <span class="fw-semibold small" style="color:#172033;">Tư vấn mua sắm thông minh</span>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" id="saChatNewBtn" style="font-size:0.78rem;">
+                            <i class="bi bi-plus-circle me-1"></i>Tư vấn mới
+                        </button>
+                    </div>
+                </div>
+                <div id="saChatMessages" class="p-3 d-flex flex-column gap-3" style="height:calc(100vh - 340px);min-height:360px;max-height:560px;overflow-y:auto;background:#ffffff;">
+                    <div class="d-flex justify-content-start">
+                        <div class="p-3 rounded-3 small" style="max-width:85%;background:#F8FAFC;border:1px solid #DCE3ED;color:#172033;">
+                            Xin chào! Hãy mô tả nhu cầu của bạn (ví dụ: <em>"Laptop RAM 32GB dưới 20 triệu"</em> hoặc <em>"Điện thoại chụp ảnh đẹp pin trâu"</em>). Tôi sẽ phân tích thông số thực tế và đề xuất lựa chọn phù hợp nhất.
+                        </div>
+                    </div>
+                </div>
+                <div class="p-2 border-top" style="background:#F8FAFC;">
+                    <div class="d-flex flex-wrap gap-1 mb-2" id="saChatQuickChips">
+                        <button type="button" class="btn btn-light btn-sm border py-0 px-2 sa-quick-q" style="font-size:0.75rem;">Laptop học tập dưới 18 triệu</button>
+                        <button type="button" class="btn btn-light btn-sm border py-0 px-2 sa-quick-q" style="font-size:0.75rem;">Điện thoại pin trâu dưới 12 triệu</button>
+                        <button type="button" class="btn btn-light btn-sm border py-0 px-2 sa-quick-q" style="font-size:0.75rem;">Laptop gaming RTX 4060</button>
+                    </div>
+                    <div class="d-flex gap-2 align-items-end">
+                        <textarea id="saChatInput" class="form-control form-control-sm" rows="1" placeholder="Nhập nhu cầu của bạn... (Enter để gửi, Shift+Enter xuống dòng)" style="resize:none;"></textarea>
+                        <button type="button" id="saChatSendBtn" class="btn btn-primary btn-sm px-3 fw-semibold flex-shrink-0" style="background:#315EFB;border-color:#315EFB;">
+                            <i class="bi bi-send-fill"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+            tabAdvisor.insertBefore(chatShell, tabAdvisor.firstChild);
+
+            const messagesEl = document.getElementById('saChatMessages');
+            const chatInput = document.getElementById('saChatInput');
+            const sendBtn = document.getElementById('saChatSendBtn');
+            const newBtn = document.getElementById('saChatNewBtn');
+            let lastQueryText = '';
+
+            function esc(s) {
+                return (s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            }
+
+            function appendUserMsg(text) {
+                const wrap = document.createElement('div');
+                wrap.className = 'd-flex justify-content-end';
+                wrap.innerHTML = `<div class="p-2 px-3 rounded-3 small text-white" style="max-width:80%;background:#315EFB;white-space:pre-wrap;">${esc(text)}</div>`;
+                messagesEl.appendChild(wrap);
+                messagesEl.scrollTop = messagesEl.scrollHeight;
+            }
+
+            function sendFromChat(text) {
+                const clean = (text || chatInput.value || '').trim();
+                if (!clean) return;
+                lastQueryText = clean;
+                chatInput.value = '';
+                appendUserMsg(clean);
+                queryInput.value = clean;
+                analyzeBtn.click();
+            }
+
+            sendBtn.addEventListener('click', () => sendFromChat());
+            chatInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    sendFromChat();
+                }
+            });
+            chatShell.querySelectorAll('.sa-quick-q').forEach(btn => {
+                btn.addEventListener('click', () => sendFromChat(btn.textContent));
+            });
+            newBtn.addEventListener('click', () => {
+                queryInput.value = '';
+                chatInput.value = '';
+                messagesEl.innerHTML = `<div class="d-flex justify-content-start"><div class="p-3 rounded-3 small" style="max-width:85%;background:#F8FAFC;border:1px solid #DCE3ED;color:#172033;">Đã bắt đầu phiên tư vấn mới. Bạn cần tìm sản phẩm gì?</div></div>`;
+            });
+
+            const observer = new MutationObserver(() => {
+                if (resultsArea.classList.contains('d-none') || !lastQueryText) return;
+                const cards = Array.from(document.querySelectorAll('#saTopProductsGrid > div')).slice(0, 3);
+                const wrap = document.createElement('div');
+                wrap.className = 'd-flex justify-content-start';
+                const summaryText = cards.length > 0
+                    ? `Tôi đã phân tích nhu cầu của bạn và tìm thấy <strong>${cards.length}</strong> gợi ý phù hợp nhất bên dưới.`
+                    : `Chưa có sản phẩm đáp ứng 100% điều kiện bắt buộc. Bạn có thể điều chỉnh ngân sách hoặc cấu hình, hoặc xem phương án thay thế ở phần phân tích.`;
+                wrap.innerHTML = `
+                    <div class="p-3 rounded-3 small" style="max-width:90%;background:#F8FAFC;border:1px solid #DCE3ED;color:#172033;">
+                        <div class="mb-2">${summaryText}</div>
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:0.78rem;" onclick="document.getElementById('saResultsArea')?.scrollIntoView({behavior:'smooth'});">
+                                <i class="bi bi-bar-chart-line me-1"></i>Xem chi tiết phân tích
+                            </button>
+                            <button type="button" class="btn btn-primary btn-sm py-0 px-2" style="font-size:0.78rem;background:#315EFB;border-color:#315EFB;" onclick="document.getElementById('aiToggleButton')?.click();">
+                                <i class="bi bi-robot me-1"></i>Trò chuyện với tôi
+                            </button>
+                        </div>
+                    </div>`;
+                messagesEl.appendChild(wrap);
+                messagesEl.scrollTop = messagesEl.scrollHeight;
+                lastQueryText = '';
+            });
+            observer.observe(resultsArea, { attributes: true, attributeFilter: ['class'] });
+
+            // Smart Bundle: Thêm cả bộ vào giỏ hàng & Mua ngay cả bộ
+            const bundleOutput = document.getElementById('saBundleOutput');
+            if (bundleOutput) {
+                const bundleObserver = new MutationObserver(() => {
+                    if (bundleOutput.querySelector('#saBundleActionBar')) return;
+                    const variantBtns = Array.from(bundleOutput.querySelectorAll('[data-variant-id]'));
+                    const variantIds = [...new Set(variantBtns.map(b => parseInt(b.getAttribute('data-variant-id'), 10)).filter(n => n > 0))];
+                    if (!variantIds.length) return;
+
+                    const bar = document.createElement('div');
+                    bar.id = 'saBundleActionBar';
+                    bar.className = 'd-flex flex-wrap justify-content-end gap-2 mt-3 pt-3 border-top';
+                    bar.innerHTML = `
+                        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" id="btnAddBundleCart">
+                            <i class="bi bi-cart-plus me-1"></i>Thêm cả bộ vào giỏ hàng
+                        </button>
+                        <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btnBuyBundleNow" style="background:#315EFB;border-color:#315EFB;">
+                            <i class="bi bi-lightning-charge-fill me-1"></i>Mua ngay cả bộ
+                        </button>
+                    `;
+                    bundleOutput.appendChild(bar);
+
+                    let isSubmittingBundle = false;
+                    async function submitBundle(buyNow) {
+                        if (isSubmittingBundle) return;
+                        isSubmittingBundle = true;
+                        const btnAdd = document.getElementById('btnAddBundleCart');
+                        const btnBuy = document.getElementById('btnBuyBundleNow');
+                        if (btnAdd) btnAdd.disabled = true;
+                        if (btnBuy) btnBuy.disabled = true;
+
+                        const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                        try {
+                            const res = await fetch('/SmartAdvisor/AddBundleToCart', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    'RequestVerificationToken': token
+                                },
+                                body: JSON.stringify({ variantIds, buyNow })
+                            });
+                            const data = await res.json();
+                            if (res.status === 401 && data.loginUrl) {
+                                window.location.href = data.loginUrl;
+                                return;
+                            }
+                            if (!res.ok || !data.success) {
+                                alert(data.message || 'Không thể xử lý bộ thiết bị.');
+                                return;
+                            }
+                            if (buyNow && data.redirectUrl) {
+                                window.location.href = data.redirectUrl;
+                            } else {
+                                if (window.EmuaNotify) EmuaNotify.success(data.message);
+                                else alert(data.message);
+                            }
+                        } catch {
+                            alert('Lỗi kết nối khi xử lý bộ thiết bị.');
+                        } finally {
+                            isSubmittingBundle = false;
+                            if (btnAdd) btnAdd.disabled = false;
+                            if (btnBuy) btnBuy.disabled = false;
+                        }
+                    }
+
+                    document.getElementById('btnAddBundleCart')?.addEventListener('click', () => submitBundle(false));
+                    document.getElementById('btnBuyBundleNow')?.addEventListener('click', () => submitBundle(true));
+                });
+                bundleObserver.observe(bundleOutput, { childList: true, subtree: true });
+            }
+        })();
+    </script>
 }

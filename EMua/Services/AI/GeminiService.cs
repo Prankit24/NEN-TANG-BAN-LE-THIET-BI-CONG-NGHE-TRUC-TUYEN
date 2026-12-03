@@ -19,15 +19,18 @@ namespace EMua.Services.AI
         private readonly HttpClient _httpClient;
         private readonly IConfiguration _configuration;
         private readonly ILogger<GeminiService> _logger;
+        private readonly AiProviderSettingsService? _aiSettings;
 
         public GeminiService(
             HttpClient httpClient,
             IConfiguration configuration,
-            ILogger<GeminiService> logger)
+            ILogger<GeminiService> logger,
+            AiProviderSettingsService? aiSettings = null)
         {
             _httpClient = httpClient;
             _configuration = configuration;
             _logger = logger;
+            _aiSettings = aiSettings;
         }
 
         public Task<string> AskAsync(string message, System.Threading.CancellationToken cancellationToken = default)
@@ -56,8 +59,16 @@ namespace EMua.Services.AI
                 _quotaExhaustedUntil = null;
             }
 
-            var apiKey = _configuration["Gemini:ApiKey"]?.Trim();
-            var model = _configuration["Gemini:Model"]?.Trim();
+            var effective = _aiSettings?.GetEffectiveSettings();
+            if (effective != null && !effective.GeminiEnabled)
+                throw new InvalidOperationException("Gemini Provider đang bị tắt trong Admin/System.");
+
+            var apiKey = !string.IsNullOrWhiteSpace(effective?.GeminiApiKey)
+                ? effective.GeminiApiKey
+                : _configuration["Gemini:ApiKey"]?.Trim();
+            var model = !string.IsNullOrWhiteSpace(effective?.GeminiModel)
+                ? effective.GeminiModel
+                : _configuration["Gemini:Model"]?.Trim();
 
             if (string.IsNullOrWhiteSpace(apiKey))
                 throw new InvalidOperationException(
@@ -180,10 +191,12 @@ namespace EMua.Services.AI
 
                 if (response.IsSuccessStatusCode)
                 {
+                    _aiSettings?.RecordRuntimeResult("gemini", true, (int)response.StatusCode, 0, "Hoạt động bình thường.");
                     break;
                 }
 
                 var statusCode = (int)response.StatusCode;
+                _aiSettings?.RecordRuntimeResult("gemini", false, statusCode, 0, $"Gemini gặp lỗi HTTP {statusCode}.");
                 var isTransient = statusCode == 503 || statusCode == 429 || statusCode == 504;
 
                 // Kiểm tra xem 429 có phải do cạn hẳn Quota không
