@@ -901,13 +901,13 @@
                 hideDropdown();
             }
             function showHistoryDropdown() {
-                const list = getHistory();
+                const list = getHistory().filter(x => x && x.trim().length > 0).slice(0, 10);
                 if (!list.length) { hideDropdown(); return; }
-                let html = '<div class="emua-suggestion-list">';
-                html += '<div class="px-3 py-1 d-flex justify-content-between align-items-center text-muted" style="font-size:0.75rem;background:#f8f9fa;"><span>Lịch sử tìm kiếm</span><button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none emua-clear-history" style="font-size:0.75rem;">Xóa tất cả</button></div>';
+                let html = '<div class="emua-suggestion-list" style="max-height:70vh;overflow-y:auto;background:#ffffff;color:#172033;">';
+                html += '<div class="px-3 py-1 d-flex justify-content-between align-items-center" style="font-size:0.75rem;background:#f8fafc;color:#64748b;"><span>Lịch sử tìm kiếm</span><button type="button" class="btn btn-link btn-sm p-0 text-danger text-decoration-none emua-clear-history" style="font-size:0.75rem;">Xóa tất cả</button></div>';
                 list.forEach(item => {
-                    html += `<div class="emua-suggestion-item d-flex align-items-center justify-content-between py-2 px-3" style="cursor:pointer;" data-history-term="${escapeHtml(item)}">
-                        <span class="d-flex align-items-center gap-2 text-truncate"><i class="bi bi-clock-history text-muted"></i><span>${escapeHtml(item)}</span></span>
+                    html += `<div class="emua-suggestion-item d-flex align-items-center justify-content-between py-2 px-3" style="cursor:pointer;color:#172033;background:#ffffff;" onmouseover="this.style.background='#F1F5F9'" onmouseout="this.style.background='#ffffff'" data-history-term="${escapeHtml(item)}">
+                        <span class="d-flex align-items-center gap-2 text-truncate" style="color:#172033;"><i class="bi bi-clock-history" style="color:#64748b;"></i><span style="color:#172033;">${escapeHtml(item)}</span></span>
                         <button type="button" class="btn-close btn-close-sm emua-remove-history" style="font-size:0.65rem;" aria-label="Xóa" data-remove-term="${escapeHtml(item)}"></button>
                     </div>`;
                 });

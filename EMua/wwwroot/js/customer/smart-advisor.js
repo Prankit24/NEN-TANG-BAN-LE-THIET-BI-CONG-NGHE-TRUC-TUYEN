@@ -86,8 +86,10 @@
     });
 
     function buildAnalyzePayload() {
-        const minB = Number.parseFloat(document.getElementById("saMinBudget")?.value || "");
-        const maxB = Number.parseFloat(document.getElementById("saMaxBudget")?.value || "");
+        const minEl = document.getElementById("saMinBudget");
+        const maxEl = document.getElementById("saMaxBudget");
+        const minB = Number.parseFloat(minEl?.dataset?.rawValue || (minEl?.value || "").replace(/[^\d]/g, ""));
+        const maxB = Number.parseFloat(maxEl?.dataset?.rawValue || (maxEl?.value || "").replace(/[^\d]/g, ""));
         const brand = document.getElementById("saBrand")?.value;
         const years = Number.parseInt(document.getElementById("saYears")?.value || "", 10);
 
@@ -544,7 +546,8 @@
     // Smart Bundle
     document.getElementById("btnOptimizeBundle")?.addEventListener("click", async () => {
         const out = document.getElementById("saBundleOutput");
-        const budget = Number.parseFloat(document.getElementById("saBundleBudget")?.value || "0");
+        const budgetEl = document.getElementById("saBundleBudget");
+        const budget = Number.parseFloat(budgetEl?.dataset?.rawValue || (budgetEl?.value || "0").replace(/[^\d]/g, ""));
         out.innerHTML = '<div class="text-center py-3"><div class="spinner-border text-primary"></div></div>';
 
         try {

@@ -211,6 +211,7 @@ builder.Services.AddScoped<SearchBenchmarkService>();
 builder.Services.AddSingleton<IUndoDeletionManager, UndoDeletionManager>();
 builder.Services.AddSingleton<ContactSettingsService>();
 builder.Services.AddSingleton<HomeLayoutSettingsService>();
+builder.Services.AddSingleton<EMua.Services.AI.AiProviderSettingsService>();
 builder.Services.AddScoped<ReportCenterService>();
 
 // Tra cứu tình trạng đơn hàng của khách bằng dữ liệu thật (không để AI đoán).

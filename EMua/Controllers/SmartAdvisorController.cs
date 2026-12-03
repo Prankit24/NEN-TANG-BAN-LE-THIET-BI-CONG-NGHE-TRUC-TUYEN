@@ -253,4 +253,89 @@ public class SmartAdvisorController : Controller
         }
         return sb.ToString();
     }
+
+    public sealed class BundleCartRequest
+    {
+        public List<int> VariantIds { get; set; } = new();
+        public bool BuyNow { get; set; }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> AddBundleToCart([FromBody] BundleCartRequest req, CancellationToken ct)
+    {
+        if (User.Identity?.IsAuthenticated != true ||
+            !int.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId))
+        {
+            return Unauthorized(new { success = false, requireLogin = true, loginUrl = "/Auth/Login?returnUrl=/SmartAdvisor", message = "Vui lòng đăng nhập để thêm bộ thiết bị vào giỏ hàng." });
+        }
+
+        var ids = (req?.VariantIds ?? new List<int>()).Where(id => id > 0).Distinct().ToList();
+        if (ids.Count == 0)
+        {
+            return BadRequest(new { success = false, message = "Không có thiết bị hợp lệ trong bộ sản phẩm." });
+        }
+
+        var variants = await _db.BienTheSanPhams
+            .Include(v => v.MaSanPhamNavigation)
+            .Where(v => ids.Contains(v.MaBienThe))
+            .ToListAsync(ct);
+
+        if (variants.Count != ids.Count)
+        {
+            return BadRequest(new { success = false, message = "Một số thiết bị trong bộ không còn tồn tại." });
+        }
+
+        foreach (var v in variants)
+        {
+            if (v.MaSanPhamNavigation?.TrangThaiSanPham == "Ẩn" || v.SoLuong < 1)
+            {
+                var name = v.MaSanPhamNavigation?.TenSanPham ?? $"Biến thể #{v.MaBienThe}";
+                return BadRequest(new { success = false, message = $"Thiết bị '{name}' hiện đã hết hàng hoặc ngừng kinh doanh." });
+            }
+        }
+
+        if (req!.BuyNow)
+        {
+            HttpContext.Session.SetInt32("Checkout_BuyBundleUserId", userId);
+            HttpContext.Session.SetString("Checkout_BuyBundleVariantIds", string.Join(",", ids));
+            return Json(new
+            {
+                success = true,
+                message = "Đang chuyển đến trang thanh toán bộ thiết bị.",
+                redirectUrl = "/Checkout?buyBundle=true"
+            });
+        }
+
+        var existingCart = await _db.ChiTietGioHangs
+            .Where(c => c.MaNguoiDung == userId && ids.Contains(c.MaBienThe))
+            .ToListAsync(ct);
+
+        foreach (var v in variants)
+        {
+            var item = existingCart.FirstOrDefault(c => c.MaBienThe == v.MaBienThe);
+            if (item == null)
+            {
+                _db.ChiTietGioHangs.Add(new EMua.Models.Database.ChiTietGioHang
+                {
+                    MaNguoiDung = userId,
+                    MaBienThe = v.MaBienThe,
+                    SoLuong = 1
+                });
+            }
+            else if (item.SoLuong < v.SoLuong)
+            {
+                item.SoLuong += 1;
+            }
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        return Json(new
+        {
+            success = true,
+            message = "Đã thêm toàn bộ thiết bị vào giỏ hàng.",
+            redirectUrl = (string?)null
+        });
+    }
 }
