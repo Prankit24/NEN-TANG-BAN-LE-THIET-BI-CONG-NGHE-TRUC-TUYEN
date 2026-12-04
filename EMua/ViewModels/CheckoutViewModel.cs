@@ -12,6 +12,7 @@ public class CheckoutViewModel
     [StringLength(100, ErrorMessage = "Họ và tên không được vượt quá 100 ký tự.")]
     public string FullName { get; set; } = string.Empty;
 
+    [Required(ErrorMessage = "Vui lòng nhập họ và tên.")]
     public string RecipientName
     {
         get => FullName;
@@ -22,6 +23,7 @@ public class CheckoutViewModel
     [RegularExpression(@"^0[35789][0-9]{8}$", ErrorMessage = "Số điện thoại không hợp lệ (Phải đúng định dạng SĐT Việt Nam 10 số).")]
     public string PhoneNumber { get; set; } = string.Empty;
 
+    [Required(ErrorMessage = "Vui lòng nhập số điện thoại.")]
     public string RecipientPhone
     {
         get => PhoneNumber;
@@ -32,6 +34,7 @@ public class CheckoutViewModel
     [StringLength(255, ErrorMessage = "Địa chỉ nhận hàng không được vượt quá 255 ký tự.")]
     public string Address { get; set; } = string.Empty;
 
+    [Required(ErrorMessage = "Vui lòng nhập địa chỉ nhận hàng.")]
     public string ShippingAddress
     {
         get => Address;
@@ -131,7 +134,7 @@ public class ApplyCouponRequest
 public class PlaceOrderRequest
 {
     [Required(ErrorMessage = "Vui lòng nhập họ và tên.")]
-    [StringLength(100)]
+    [StringLength(100, ErrorMessage = "Không được vượt quá 100 ký tự.")]
     public string FullName { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Vui lòng nhập số điện thoại.")]
@@ -139,7 +142,7 @@ public class PlaceOrderRequest
     public string PhoneNumber { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Vui lòng nhập địa chỉ nhận hàng.")]
-    [StringLength(255)]
+    [StringLength(255, ErrorMessage = "Không được vượt quá 255 ký tự.")]
     public string Address { get; set; } = string.Empty;
 
     public string? Note { get; set; }
