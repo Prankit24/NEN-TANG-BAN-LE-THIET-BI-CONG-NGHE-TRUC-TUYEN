@@ -29,8 +29,10 @@ public class CartController : Controller
             return RedirectToAction("Login", "Auth");
 
         var items = await _db.ChiTietGioHangs
+            .AsNoTracking()
             .Include(x => x.MaBienTheNavigation)
                 .ThenInclude(x => x.MaSanPhamNavigation)
+                    .ThenInclude(x => x.SanPhamHinhAnhs)
             .Where(x => x.MaNguoiDung == userId)
             .ToListAsync();
 
