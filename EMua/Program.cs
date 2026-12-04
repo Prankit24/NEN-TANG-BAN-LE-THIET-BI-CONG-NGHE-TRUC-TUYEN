@@ -235,6 +235,7 @@ builder.Services.AddScoped<TelegramNotificationService>();
 
 builder.Services.AddControllersWithViews(options =>
 {
+    options.ModelMetadataDetailsProviders.Add(new EMua.Helpers.VietnameseValidationMetadataProvider());
     // Việt hóa toàn bộ thông báo lỗi Model Binding mặc định của ASP.NET Core
     var provider = options.ModelBindingMessageProvider;
     provider.SetValueMustNotBeNullAccessor(value => "Vui lòng nhập trường này.");
