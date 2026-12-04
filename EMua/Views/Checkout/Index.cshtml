@@ -277,9 +277,9 @@
                 attributionControl: false
               }).setView([16.0544, 108.2022], 14);
 
-              L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.webp', {
-                maxZoom: 19,
-                subdomains: ['a', 'b', 'c']
+              L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors',
+                maxZoom: 19
               }).addTo(map);
 
               map.on('click', e => setPoint(e.latlng.lat, e.latlng.lng));
