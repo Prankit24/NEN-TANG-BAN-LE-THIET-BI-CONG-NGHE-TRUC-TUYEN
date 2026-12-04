@@ -63,7 +63,7 @@ namespace EMua.Services
 
                 var baseUrl = (_configuration["App:BaseUrl"] ?? "https://emua.id.vn").Trim().TrimEnd('/');
                 var detailUrl = $"{baseUrl}/Product/Details/{productId}";
-                var timeStr = DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss");
+                var timeStr = EMua.Helpers.TimeZoneHelper.NowVietnam().ToString("dd/MM/yyyy HH:mm:ss");
                 var priceStr = price > 0 ? $"{price:N0} đ" : "Liên hệ";
 
                 var safeName = WebUtility.HtmlEncode(productName);
@@ -225,7 +225,7 @@ namespace EMua.Services
 
                 var baseUrl = (_configuration["App:BaseUrl"] ?? "https://emua.id.vn").Trim().TrimEnd('/');
                 var orderCode = $"#DH-{orderId}";
-                var timeStr = DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss");
+                var timeStr = EMua.Helpers.TimeZoneHelper.NowVietnam().ToString("dd/MM/yyyy HH:mm:ss");
                 var totalStr = $"{totalAmount:N0} đ";
 
                 var safeCustomer = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(customerName) ? "Khách hàng" : customerName);
