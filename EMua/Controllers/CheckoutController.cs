@@ -517,9 +517,7 @@ public class CheckoutController : Controller
 
         // --- VietQR safety guard ---
         // Chỉ tạo QR khi phương thức thanh toán là chuyển khoản ngân hàng VÀ TongTien hợp lệ
-        bool needsBankQr = string.Equals(paymentMethod, "BankTransfer", StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(paymentMethod, "VietQR",       StringComparison.OrdinalIgnoreCase)
-                        || string.Equals(paymentMethod, "Chuyển khoản", StringComparison.OrdinalIgnoreCase);
+        bool needsBankQr = IsBankTransferMethod(paymentMethod);
 
         if (needsBankQr && (order.TongTien == null || order.TongTien <= 0))
         {
@@ -666,6 +664,17 @@ public class CheckoutController : Controller
     private bool IsExpectedBuyNowLost(int userId) =>
         string.Equals(TempData.Peek(BuyNowExpectedKey)?.ToString(), "True", StringComparison.OrdinalIgnoreCase) &&
         !IsBuyNowCheckout(userId);
+
+    private static bool IsBankTransferMethod(string? method)
+    {
+        if (string.IsNullOrWhiteSpace(method)) return false;
+        var m = method.Trim();
+        return m.Equals("BANK_TRANSFER", StringComparison.OrdinalIgnoreCase)
+            || m.Equals("BankTransfer", StringComparison.OrdinalIgnoreCase)
+            || m.Equals("VietQR", StringComparison.OrdinalIgnoreCase)
+            || m.Equals("Chuyển khoản", StringComparison.OrdinalIgnoreCase)
+            || m.Equals("Chuyển khoản ngân hàng (QR)", StringComparison.OrdinalIgnoreCase);
+    }
 
     private bool IsBuyBundleCheckout(int userId) =>
         HttpContext.Session.GetInt32(BuyBundleUserKey) == userId &&
