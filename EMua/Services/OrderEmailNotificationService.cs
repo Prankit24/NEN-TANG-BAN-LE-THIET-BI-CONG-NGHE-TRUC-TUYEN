@@ -110,8 +110,10 @@ public sealed class OrderEmailBackgroundService : BackgroundService
                 }
 
                 var contact = contactService.Get();
+                var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
+                var baseUrl = (config["AppSettings:BaseUrl"] ?? "https://emua.id.vn").TrimEnd('/');
                 var (subject, heading, badgeColor) = GetEventMeta(item.OrderId, item.EventType);
-                var html = BuildEmailHtml(order, item, heading, badgeColor, contact.Hotline);
+                var html = BuildEmailHtml(order, item, heading, badgeColor, contact.Hotline, baseUrl);
 
                 await emailSender.SendAsync(toEmail, subject, html);
                 return;
@@ -149,7 +151,8 @@ public sealed class OrderEmailBackgroundService : BackgroundService
         OrderEmailWorkItem item,
         string heading,
         string badgeColor,
-        string? hotline)
+        string? hotline,
+        string baseUrl)
     {
         static string E(string? s) => WebUtility.HtmlEncode(s ?? string.Empty);
 
@@ -173,7 +176,7 @@ public sealed class OrderEmailBackgroundService : BackgroundService
         }
 
         var vnTime = TimeZoneHelper.NowVietnam().ToString("HH:mm, dd/MM/yyyy");
-        var trackUrl = $"https://emua.id.vn/Order/Details/{order.MaDonHang}";
+        var trackUrl = $"{baseUrl}/Order/Details/{order.MaDonHang}";
         var supportLine = string.IsNullOrWhiteSpace(hotline) ? "1900 1234" : E(hotline);
         var noteHtml = string.IsNullOrWhiteSpace(item.Note)
             ? ""

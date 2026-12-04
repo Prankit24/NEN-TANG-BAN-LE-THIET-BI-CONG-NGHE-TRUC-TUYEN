@@ -121,7 +121,16 @@ public class OrderController : Controller
             .AsSplitQuery()
             .FirstOrDefaultAsync(x => x.MaDonHang == id && x.MaNguoiDung == CurrentUserId());
 
-        if (order == null) return NotFound();
+        if (order == null)
+        {
+            var exists = await _db.DonHangs.AsNoTracking().AnyAsync(x => x.MaDonHang == id);
+            if (exists)
+            {
+                Response.StatusCode = 403;
+                return View("OrderAccessDenied", id);
+            }
+            return NotFound();
+        }
 
         var payment = order.ThanhToans.OrderByDescending(x => x.NgayTao).FirstOrDefault();
 
