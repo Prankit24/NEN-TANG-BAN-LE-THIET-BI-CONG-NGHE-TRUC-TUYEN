@@ -714,10 +714,7 @@ public class CheckoutController : Controller
                 .Where(x => ids.Contains(x.MaBienThe))
                 .ToListAsync();
 
-            if (variants.Count != ids.Count || variants.Any(v =>
-                v.TrangThai != "Còn hàng" ||
-                v.MaSanPhamNavigation?.TrangThaiSanPham == "Ẩn" ||
-                v.SoLuong < 1))
+            if (variants.Count != ids.Count || variants.Any(v => !EMua.Services.OrderRules.IsVariantSellable(v, 1)))
             {
                 return new List<ChiTietGioHang>();
             }
@@ -742,9 +739,7 @@ public class CheckoutController : Controller
                 .Include(x => x.MaSanPhamNavigation)
                 .FirstOrDefaultAsync(x => x.MaBienThe == variantId);
 
-            if (variant == null || variant.TrangThai != "Còn hàng" ||
-                variant.MaSanPhamNavigation.TrangThaiSanPham == "Ẩn" ||
-                variant.SoLuong < quantity)
+            if (variant == null || !EMua.Services.OrderRules.IsVariantSellable(variant, quantity))
             {
                 return new List<ChiTietGioHang>();
             }
