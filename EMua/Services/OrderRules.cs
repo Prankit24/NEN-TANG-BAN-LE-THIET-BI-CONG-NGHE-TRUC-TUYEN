@@ -2,6 +2,14 @@ namespace EMua.Services;
 
 public static class OrderRules
 {
+	public static bool IsVariantSellable(EMua.Models.Database.BienTheSanPham? v, int requiredQty = 1)
+	{
+		if (v == null || requiredQty <= 0 || v.Gia <= 0 || v.SoLuong < requiredQty)
+			return false;
+		if (string.Equals(v.MaSanPhamNavigation?.TrangThaiSanPham?.Trim(), "Ẩn", StringComparison.OrdinalIgnoreCase))
+			return false;
+		return string.Equals(v.TrangThai?.Trim(), "Còn hàng", StringComparison.OrdinalIgnoreCase);
+	}
     public const string Pending = "Chờ xử lý", AwaitingPayment = "Chờ thanh toán", Processing = "Đang xử lý",
         Shipping = "Đang giao hàng", DeliveryFailed = "Giao thất bại",
         Completed = "Đã hoàn thành", Cancelled = "Đã hủy", ReturnRequested = "Yêu cầu đổi trả",

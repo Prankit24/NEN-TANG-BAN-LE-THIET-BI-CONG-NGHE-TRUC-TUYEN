@@ -109,6 +109,7 @@ public sealed class OrderEmailBackgroundService : BackgroundService
                     return;
                 }
 
+                _logger.LogInformation("Email Queue Processing: OrderId={OrderId}, Event={EventType}, Attempt={Attempt}", item.OrderId, item.EventType, attempt);
                 var contact = contactService.Get();
                 var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
                 var baseUrl = (config["AppSettings:BaseUrl"] ?? "https://emua.id.vn").TrimEnd('/');
@@ -116,6 +117,7 @@ public sealed class OrderEmailBackgroundService : BackgroundService
                 var html = BuildEmailHtml(order, item, heading, badgeColor, contact.Hotline, baseUrl);
 
                 await emailSender.SendAsync(toEmail, subject, html);
+                _logger.LogInformation("Email SMTP Accepted: OrderId={OrderId}, Event={EventType}, To={ToEmail}", item.OrderId, item.EventType, toEmail);
                 return;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
