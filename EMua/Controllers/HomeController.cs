@@ -177,6 +177,7 @@ namespace EMua.Controllers
 
             var rawProducts = await _db.SanPhams
                 .AsNoTracking()
+                .AsSplitQuery()
                 .Where(x => productIds.Contains(x.MaSanPham))
                 .Select(x => new
                 {
