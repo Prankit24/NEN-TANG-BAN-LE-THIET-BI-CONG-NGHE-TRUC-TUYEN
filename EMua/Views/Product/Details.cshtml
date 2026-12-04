@@ -10,15 +10,6 @@
 <div class="customer-page container py-4">
     <a class="back-link" asp-action="Index"><i class="bi bi-arrow-left"></i> Tất cả sản phẩm</a>
 
-    @if (TempData["Error"] != null)
-    {
-        <div class="customer-alert error">@TempData["Error"]</div>
-    }
-    @if (TempData["Success"] != null)
-    {
-        <div class="customer-alert success">@TempData["Success"]</div>
-    }
-
     <div class="product-detail">
 
         @{

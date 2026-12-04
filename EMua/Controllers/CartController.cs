@@ -215,8 +215,13 @@ public class CartController : Controller
             .Include(x => x.MaSanPhamNavigation)
             .FirstOrDefaultAsync(x => x.MaBienThe == variantId && x.MaSanPham == productId);
 
-        if (variant == null || variant.TrangThai != "Còn hàng" ||
-            variant.MaSanPhamNavigation.TrangThaiSanPham == "Ẩn" ||
+        bool isVariantStopped = variant != null && !string.IsNullOrWhiteSpace(variant.TrangThai) &&
+            (string.Equals(variant.TrangThai.Trim(), "Ngừng kinh doanh", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(variant.TrangThai.Trim(), "Hết hàng", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(variant.TrangThai.Trim(), "Ẩn", StringComparison.OrdinalIgnoreCase));
+
+        if (variant == null || isVariantStopped ||
+            variant.MaSanPhamNavigation?.TrangThaiSanPham == "Ẩn" ||
             variant.SoLuong < quantity || variant.Gia <= 0)
         {
             TempData["Error"] = "Phiên bản đã chọn không còn đủ hàng. Vui lòng chọn lại.";
