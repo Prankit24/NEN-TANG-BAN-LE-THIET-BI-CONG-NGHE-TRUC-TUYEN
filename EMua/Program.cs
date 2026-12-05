@@ -701,6 +701,15 @@ builder.Services.AddHealthChecks();
 
 var app = builder.Build();
 
+app.Logger.LogInformation(
+    "EmailSettings Startup Check: Env={Env}, HasHost={HasHost}, Port={Port}, HasUserName={HasUser}, HasPassword={HasPass}, HasFromEmail={HasFrom}",
+    app.Environment.EnvironmentName,
+    !string.IsNullOrWhiteSpace(app.Configuration["EmailSettings:Host"]),
+    app.Configuration["EmailSettings:Port"] ?? "(default)",
+    !string.IsNullOrWhiteSpace(app.Configuration["EmailSettings:UserName"]),
+    !string.IsNullOrWhiteSpace(app.Configuration["EmailSettings:Password"]),
+    !string.IsNullOrWhiteSpace(app.Configuration["EmailSettings:FromEmail"]));
+
 // ============================================================
 // 16. FORWARDED HEADERS
 // ============================================================
