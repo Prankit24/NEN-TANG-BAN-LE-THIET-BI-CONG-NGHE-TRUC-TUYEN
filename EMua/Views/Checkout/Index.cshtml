@@ -176,6 +176,34 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <style>
+        .input-validation-error { border-color: #dc2626 !important; box-shadow: 0 0 0 0.2rem rgba(220, 38, 38, 0.15) !important; }
+        .field-validation-error { color: #dc2626; font-size: 0.82rem; margin-top: 4px; display: block; }
+    </style>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const firstErr = document.querySelector('.input-validation-error');
+            if (firstErr) {
+                firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                firstErr.focus({ preventScroll: true });
+            }
+            const checkoutForm = document.querySelector('form[action*="Checkout"]');
+            if (checkoutForm) {
+                let submitted = false;
+                checkoutForm.addEventListener('submit', function (e) {
+                    if (typeof $ !== 'undefined' && $.fn.valid && !$(checkoutForm).valid()) {
+                        const errEl = document.querySelector('.input-validation-error');
+                        if (errEl) errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        return;
+                    }
+                    if (submitted) { e.preventDefault(); return; }
+                    submitted = true;
+                    const btn = checkoutForm.querySelector('button[type="submit"]');
+                    if (btn) btn.disabled = true;
+                });
+            }
+        });
+    </script>
 
     <script>
         (() => {
