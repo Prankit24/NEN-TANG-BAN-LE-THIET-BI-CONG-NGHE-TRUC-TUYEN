@@ -97,11 +97,16 @@ public class CheckoutController : Controller
         }
 
         if ((model.Note?.Trim().Length ?? 0) > 255) ModelState.AddModelError(nameof(model.Note), "Ghi chú tối đa 255 ký tự.");
-        if (!ModelState.IsValid || string.IsNullOrWhiteSpace(model.FullName) ||
-            string.IsNullOrWhiteSpace(model.PhoneNumber) ||
-            string.IsNullOrWhiteSpace(model.Address))
+        if (string.IsNullOrWhiteSpace(model.FullName))
+            ModelState.AddModelError(nameof(model.RecipientName), "Vui lòng nhập họ và tên.");
+        if (string.IsNullOrWhiteSpace(model.PhoneNumber))
+            ModelState.AddModelError(nameof(model.RecipientPhone), "Vui lòng nhập số điện thoại.");
+        if (string.IsNullOrWhiteSpace(model.Address))
+            ModelState.AddModelError(nameof(model.ShippingAddress), "Vui lòng nhập địa chỉ nhận hàng.");
+
+        if (!ModelState.IsValid)
         {
-            ModelState.AddModelError(string.Empty, "Vui lòng điền đầy đủ họ tên, số điện thoại và địa chỉ nhận hàng.");
+            TempData["Error"] = "Vui lòng kiểm tra lại thông tin nhận hàng.";
 
             var user = await GetCurrentUserAsync();
             if (user != null)

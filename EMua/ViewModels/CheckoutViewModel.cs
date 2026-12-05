@@ -24,6 +24,7 @@ public class CheckoutViewModel
     public string PhoneNumber { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Vui lòng nhập số điện thoại.")]
+    [RegularExpression(@"^(?:\+84|0)(?:3|5|7|8|9)\d{8}$", ErrorMessage = "Số điện thoại không hợp lệ (VD: 0905123456).")]
     public string RecipientPhone
     {
         get => PhoneNumber;
